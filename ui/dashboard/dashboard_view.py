@@ -13,15 +13,22 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
+from engine.capture_engine import CaptureStats
+from engine.formatters import format_bytes, format_throughput
+from engine.interface_manager import InterfaceManager
 
-def _create_stat_card(label_text: str, value_text: str, detail_text: str) -> tuple[QFrame, QLabel]:
-    """Create a summary metric card returning the card frame and mutable value label."""
+
+def _create_stat_card(
+    label_text: str,
+    value_text: str,
+    detail_text: str,
+) -> tuple[QFrame, QLabel, QLabel]:
+    """Create a summary metric card returning the card frame, value label, and detail label."""
     card = QFrame()
     card.setObjectName("Card")
     layout = QVBoxLayout(card)
@@ -41,7 +48,7 @@ def _create_stat_card(label_text: str, value_text: str, detail_text: str) -> tup
     layout.addWidget(label)
     layout.addWidget(value)
     layout.addWidget(detail)
-    return card, value
+    return card, value, detail
 
 
 class DashboardView(QWidget):
@@ -84,22 +91,22 @@ class DashboardView(QWidget):
         metrics_grid = QGridLayout()
         metrics_grid.setSpacing(14)
 
-        card_status, _ = _create_stat_card(
+        card_status, self._status_value, self._status_detail = _create_stat_card(
             "CAPTURE STATUS",
             "Idle",
             "No live capture running and no PCAP file loaded.",
         )
-        card_iface, _ = _create_stat_card(
+        card_iface, self._iface_value, self._iface_detail = _create_stat_card(
             "SELECTED INTERFACE",
             "None",
-            "Interface selection is scheduled for Phase 2.",
+            "Select an adapter in Live Capture to begin monitoring.",
         )
-        card_packets, _ = _create_stat_card(
+        card_packets, self._packets_value, self._packets_detail = _create_stat_card(
             "TOTAL PACKETS",
             "0",
             "Counts only actual captured or imported packets.",
         )
-        card_bytes, _ = _create_stat_card(
+        card_bytes, self._bytes_value, self._bytes_detail = _create_stat_card(
             "TOTAL BYTES",
             "0 B",
             "Throughput: -- (no active session).",
@@ -125,16 +132,15 @@ class DashboardView(QWidget):
         session_title.setObjectName("SectionTitle")
         session_layout.addWidget(session_title)
 
-        empty_msg = QLabel(
+        self._session_summary_label = QLabel(
             "No capture session or PCAP file is currently open.\n\n"
-            "• Protocol distribution, recent traffic activity, and top endpoints will "
-            "appear here automatically once packet capture (Phase 2) and analytics "
-            "(Phase 4) are active.\n"
+            "• Open Live Capture to select a network interface and inspect real-time traffic.\n"
+            "• Protocol distribution charts and endpoint analytics will appear here as Phases 3–4 are built.\n"
             "• This application never generates simulated packets or placeholder statistics."
         )
-        empty_msg.setWordWrap(True)
-        empty_msg.setObjectName("MutedText")
-        session_layout.addWidget(empty_msg)
+        self._session_summary_label.setWordWrap(True)
+        self._session_summary_label.setObjectName("MutedText")
+        session_layout.addWidget(self._session_summary_label)
         session_layout.addStretch(1)
 
         env_card = QFrame()
@@ -147,15 +153,21 @@ class DashboardView(QWidget):
         env_title.setObjectName("SectionTitle")
         env_layout.addWidget(env_title)
 
+        capture_ready, _ = InterfaceManager().check_capture_readiness()
         npcap_installed = Path(r"C:\Windows\System32\Npcap").exists()
-        npcap_text = "Detected (C:\\Windows\\System32\\Npcap)" if npcap_installed else "Not detected"
+        if capture_ready:
+            npcap_text = "Ready (Npcap + Scapy active)"
+        elif npcap_installed:
+            npcap_text = "Driver present (Scapy pcap disabled)"
+        else:
+            npcap_text = "Not detected"
         db_text = f"Ready ({self._db_path.name})" if self._db_path.exists() else "Pending"
 
         checks = [
             ("Operating System", f"{platform.system()} {platform.release()}"),
             ("Python Runtime", sys.version.split()[0]),
             ("GUI Framework", f"PySide6 {PYSIDE_VERSION}"),
-            ("Npcap Driver", npcap_text),
+            ("Capture Engine", npcap_text),
             ("SQLite Storage", db_text),
         ]
 
@@ -181,3 +193,57 @@ class DashboardView(QWidget):
         layout.addStretch(1)
         scroll.setWidget(content)
         outer.addWidget(scroll)
+
+    def update_selected_interface(self, interface_name: str) -> None:
+        """Update the selected interface metric card from LiveCaptureView."""
+        self._iface_value.setText(interface_name or "None")
+        if interface_name and interface_name != "None":
+            self._iface_detail.setText("Selected in Live Capture.")
+        else:
+            self._iface_detail.setText("Select an adapter in Live Capture to begin monitoring.")
+
+    def update_live_stats(self, stats: CaptureStats) -> None:
+        """Update dashboard cards strictly from real CaptureStats."""
+        if stats.is_running:
+            status_text = "Display Paused" if stats.is_display_paused else "Capturing"
+            status_detail = f"Elapsed: {stats.elapsed_seconds:.1f}s on {stats.interface_name}."
+        elif stats.total_packets > 0:
+            status_text = "Stopped"
+            status_detail = f"Captured {stats.total_packets:,} packets in {stats.elapsed_seconds:.1f}s."
+        else:
+            status_text = "Idle"
+            status_detail = "No live capture running and no PCAP file loaded."
+
+        self._status_value.setText(status_text)
+        self._status_detail.setText(status_detail)
+
+        if stats.interface_name and stats.interface_name != "None":
+            self._iface_value.setText(stats.interface_name)
+
+        self._packets_value.setText(f"{stats.total_packets:,}")
+        if stats.total_packets > 0:
+            self._packets_detail.setText(
+                f"In: {stats.incoming_packets:,} • Out: {stats.outgoing_packets:,} • Rate: {stats.packets_per_sec:.1f} pkt/s"
+            )
+        else:
+            self._packets_detail.setText("Counts only actual captured or imported packets.")
+
+        self._bytes_value.setText(format_bytes(stats.total_bytes))
+        if stats.total_packets > 0:
+            rate_str = format_throughput(stats.bytes_per_sec) if stats.is_running else "-- (stopped)"
+            self._bytes_detail.setText(f"Throughput: {rate_str}")
+            self._session_summary_label.setText(
+                f"Interface: {stats.interface_name}\n"
+                f"Total Packets: {stats.total_packets:,} ({format_bytes(stats.total_bytes)})\n"
+                f"Incoming: {stats.incoming_packets:,} packets ({format_bytes(stats.incoming_bytes)})\n"
+                f"Outgoing: {stats.outgoing_packets:,} packets ({format_bytes(stats.outgoing_bytes)})\n"
+                f"Queue Drops: {stats.dropped_packets:,}"
+            )
+        else:
+            self._bytes_detail.setText("Throughput: -- (no active session).")
+            self._session_summary_label.setText(
+                "No capture session or PCAP file is currently open.\n\n"
+                "• Open Live Capture to select a network interface and inspect real-time traffic.\n"
+                "• Protocol distribution charts and endpoint analytics will appear here as Phases 3–4 are built.\n"
+                "• This application never generates simulated packets or placeholder statistics."
+            )

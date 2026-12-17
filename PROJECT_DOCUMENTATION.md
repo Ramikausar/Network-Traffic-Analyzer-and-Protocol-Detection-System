@@ -16,7 +16,7 @@
   1. **Live Network Analysis** — real-time packet capture from a selected local adapter.
   2. **Offline PCAP Analysis** — opening and inspecting saved `.pcap` / `.pcapng` files through the same decoding and analytics engine.
 - **Target Users:** Students, networking learners, and system administrators inspecting local host traffic for educational and diagnostic purposes.
-- **Current Development Stage:** **Phase 1 Completed Locally** (Project Foundation & PySide6 Desktop Shell). Phases 2–10 remain pending.
+- **Current Development Stage:** **Phase 2 Completed Locally** (Network Interface Detection & Live Capture). Phase 1 was also completed locally (GitHub push not yet confirmed). Phases 3–10 remain pending.
 
 ---
 
@@ -61,7 +61,7 @@ Do **not** implement unless requirements are explicitly changed:
 |---|---|---|---|
 | Language | Python 3 | `3.14.6` (verified) | Primary development language |
 | Desktop GUI | PySide6 (Qt) | `6.11.1` (verified) | Native cross-platform Qt6 desktop interface |
-| Packet Capture & PCAP | Scapy | Pending install in `.venv` (Phase 2) | Packet sniffing, protocol dissection, PCAP/PCAPNG I/O |
+| Packet Capture & PCAP | Scapy | `2.8.0` (verified in `.venv`) | Packet sniffing, protocol dissection, PCAP/PCAPNG I/O |
 | Windows Capture Driver | Npcap | Detected at `C:\Windows\System32\Npcap` | Low-level Windows packet capture driver |
 | Database | SQLite (`sqlite3`) | Built-in Python stdlib | Local settings, session metadata, history |
 | Data Analysis | Pandas | `3.0.5` (system site-packages) | Tabular traffic analytics & report aggregation (Phase 4/8) |
@@ -71,7 +71,7 @@ Do **not** implement unless requirements are explicitly changed:
 | Packaging | PyInstaller | Pending install (Phase 10) | Standalone `NetworkTrafficAnalyzer.exe` build |
 | Version Control | Git & GitHub | Git `2.55.0.windows.3` | Incremental milestone tracking |
 
-*Note on Virtual Environment:* `.venv` was created using `python -m venv --system-site-packages .venv` so it has isolated project capability while inheriting the already-installed `PySide6`, `pandas`, `pyqtgraph`, `reportlab`, and `pytest` packages on this machine. `scapy` and `pyinstaller` will be added when entering Phase 2 and Phase 10 respectively.
+*Note on Virtual Environment:* `.venv` was created using `python -m venv --system-site-packages .venv` so it has isolated project capability while inheriting the already-installed `PySide6`, `pandas`, `pyqtgraph`, `reportlab`, and `pytest` packages on this machine. `scapy 2.8.0` is now installed inside `.venv`; `pyinstaller` will be added in Phase 10.
 
 ---
 
@@ -83,20 +83,21 @@ Do **not** implement unless requirements are explicitly changed:
 3. **Layer 3 — Capture & Network Layer (`engine/` — Phases 2–3):** Interface detection and packet capture/decoding via Scapy + Npcap.
 4. **Layer 4 — Storage Layer (`database/`, `captures/`, `reports/`):** SQLite (`data/analyzer.db`) for settings and session/report metadata; original raw packets stored in PCAP/PCAPNG files under `captures/`.
 
-### 4.2 Phase 1 Data Flow (Current)
+### 4.2 Phase 2 Data Flow (Current)
 ```text
 main.py
   ├── setup_logging(logs/)
   ├── DatabaseManager(data/analyzer.db) -> initializes app_settings table
   ├── SettingsManager(db, base_dir)     -> loads AppSettings & creates captures/, reports/
   └── MainWindow(settings_manager, db_path)
-        ├── Sidebar (10 routes from app/navigation.py)
-        ├── Top Header (section title, status badge, interface chip, theme toggle)
+        ├── Layer 3: InterfaceManager (Scapy conf.ifaces + Npcap readiness check)
+        ├── Layer 2: CaptureEngine (AsyncSniffer worker -> extract_basic_packet_record -> Queue(maxsize=10000))
         ├── QStackedWidget:
-        │     ├── DashboardView (genuine zero/empty state + environment checks)
-        │     ├── SettingsView  (theme, refresh ms, buffer cap, folder paths -> SQLite)
-        │     └── ModulePlaceholderView (honest "Scheduled for Phase X" screens)
-        └── QStatusBar
+        │     ├── DashboardView (live-synced CaptureStats or genuine zero/empty state)
+        │     ├── LiveCaptureView (adapter picker, Start/Stop/Pause/Clear, QTimer drain -> PacketTableModel)
+        │     ├── SettingsView  (persisted settings -> live refresh & memory cap updates)
+        │     └── ModulePlaceholderView (honest "Scheduled for Phase X" screens for Phases 3–9)
+        └── closeEvent -> LiveCaptureView.shutdown() -> CaptureEngine.stop()
 ```
 
 ---
@@ -120,19 +121,30 @@ Network Traffic Analyzer and Protocol Detection System/
 ├── database/
 │   ├── __init__.py
 │   └── db.py                            # SQLite DatabaseManager, schema init, transaction context
+├── engine/
+│   ├── __init__.py
+│   ├── capture_engine.py                # Thread-safe AsyncSniffer orchestration, Queue(10000), CaptureStats
+│   ├── formatters.py                    # Shared byte-size and throughput formatting helpers
+│   ├── interface_manager.py             # Scapy/Npcap readiness check, adapter classification & IP extraction
+│   └── packet_record.py                 # Immutable PacketRecord + basic L2-L4 extraction & direction logic
 ├── ui/
 │   ├── __init__.py
+│   ├── capture/
+│   │   ├── __init__.py
+│   │   ├── live_capture_view.py         # Live Capture controls, stats bar, pause buffer, QTableView
+│   │   └── packet_table_model.py        # Virtualized bounded QAbstractTableModel for captured packets
 │   ├── common/
 │   │   ├── __init__.py
 │   │   └── module_placeholder.py        # Honest Phase X placeholder widget for pending modules
 │   ├── dashboard/
 │   │   ├── __init__.py
-│   │   └── dashboard_view.py            # Empty-state overview metrics + environment readiness
+│   │   └── dashboard_view.py            # Live-synced session overview + genuine empty state + readiness
 │   └── settings/
 │       ├── __init__.py
 │       └── settings_view.py             # Theme, buffer/refresh, and directory configuration UI
 ├── tests/
-│   └── test_phase1_foundation.py        # Automated unit + offscreen Qt tests for Phase 1
+│   ├── test_phase1_foundation.py        # Automated unit + offscreen Qt tests for Phase 1
+│   └── test_phase2_capture.py           # Automated unit + offscreen Qt tests for Phase 2
 ├── captures/                            # Created at runtime for PCAP/PCAPNG captures
 ├── reports/                             # Created at runtime for CSV/PDF exports
 ├── data/                                # Created at runtime for SQLite database (gitignored)
@@ -146,8 +158,8 @@ Network Traffic Analyzer and Protocol Detection System/
 | Feature | Target Phase | Status | Notes |
 |---|---|---|---|
 | Project Foundation & Desktop UI Shell | Phase 1 | Tested | MainWindow, 10-item sidebar, Light/Dark themes, logging, SQLite settings |
-| Interface Detection | Phase 2 | Pending | Will use Scapy/Npcap |
-| Live Capture | Phase 2 | Pending | Background worker + bounded queue + live packet table |
+| Interface Detection | Phase 2 | Tested | `InterfaceManager` enumerates 12 Windows NPF adapters with IPv4/IPv6 & readiness checks |
+| Live Capture | Phase 2 | Tested | `CaptureEngine`, bounded queue, `PacketTableModel`, `LiveCaptureView`, Pause/Resume, Dashboard sync |
 | Protocol Detection | Phase 3 | Pending | Verified vs. Inferred vs. Unknown vs. Not Decoded |
 | Packet Inspection | Phase 3 | Pending | Layer tree + Hex/ASCII payload inspector |
 | Traffic Analytics | Phase 4 | Pending | PyQtGraph charts + Pandas metrics from real packets |
@@ -180,7 +192,7 @@ Stores user-configurable application settings as JSON-encoded values keyed by se
 ## 8. Development Roadmap
 
 - **Phase 1: Project Foundation and Desktop UI** *(Completed Locally)* — Repo setup, venv, PySide6 shell, 10-route sidebar, Light/Dark themes, SQLite settings, empty-state dashboard, logging, initial tests, `PROJECT_DOCUMENTATION.md`.
-- **Phase 2: Network Interface Detection and Live Capture** — Install/verify `scapy` with Npcap, enumerate adapters, background capture worker, bounded queue, batched live packet table, start/stop/pause-display, permission/error handling, safe shutdown.
+- **Phase 2: Network Interface Detection and Live Capture** *(Completed Locally)* — Installed `scapy 2.8.0`, implemented `InterfaceManager`, `PacketRecord`, `CaptureEngine`, `PacketTableModel`, `LiveCaptureView`, live Dashboard & Header synchronization, permission/error handling, and safe shutdown.
 - **Phase 3: Packet Parsing and Protocol Detection** — Reusable parser & protocol classifier (Ethernet, IPv4/IPv6, ARP, ICMP/ICMPv6, TCP, UDP, DNS, DHCP, HTTP, TLS, SSH, FTP, NTP), Verified/Inferred/Unknown/Not Decoded tags, Packet Explorer layer tree + Hex/ASCII view.
 - **Phase 4: Traffic Analytics and Statistics** — Real-data packet/byte/PPS/throughput counters, Pandas summaries, PyQtGraph charts (protocol share, traffic over time, top IPs, TCP vs. UDP, packet size histogram).
 - **Phase 5: IP and Connection Analysis** — Endpoint table, observed TCP/UDP flows, timestamps, packet/byte totals, endpoint filtering, explicit "observed/inferred" state labels.
@@ -197,6 +209,7 @@ Stores user-configurable application settings as JSON-encoded values keyed by se
 | Date | Phase | Task | Summary of Changes | Tests & Results |
 |---|---|---|---|---|
 | 2026-12-17 | Phase 1 | Initial Setup & Desktop Shell | Inspected environment (Python 3.14.6, Git 2.55.0, Npcap detected). Initialized Git (`main`), created `.venv` (`--system-site-packages`), `.gitignore`, `requirements.txt`, `README.md`, `main.py`, `app/` (`__init__.py`, `logger.py`, `theme.py`, `navigation.py`, `settings.py`, `main_window.py`), `database/` (`__init__.py`, `db.py`), `ui/` (`dashboard_view.py`, `settings_view.py`, `module_placeholder.py`), `tests/test_phase1_foundation.py`, and `PROJECT_DOCUMENTATION.md`. | `pytest -v`: 5 passed in 0.78s. Live `MainWindow` startup/close smoke test exited with code 0. |
+| 2026-12-17 | Phase 2 | Interface Detection & Live Capture | Installed `scapy 2.8.0` into `.venv`. Added `engine/` (`interface_manager.py`, `packet_record.py`, `capture_engine.py`, `formatters.py`) and `ui/capture/` (`packet_table_model.py`, `live_capture_view.py`). Updated `app/theme.py`, `app/navigation.py`, `app/main_window.py`, `app/__init__.py`, `ui/dashboard/dashboard_view.py`, `README.md`, and `tests/test_phase2_capture.py`. Fixed `Scapy iface.ips` `defaultdict` extraction so IPv4+IPv6 addresses populate cleanly without bogus key entries. | `pytest -v`: 13 passed in 10.63s. Live `Wi-Fi` capture test captured 43 packets (11,651 B: 22 Incoming, 21 Outgoing). GUI `live_capture` navigation/shutdown smoke test exited with code 0. |
 
 ---
 
@@ -213,6 +226,22 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v`
 ### Phase 1 Startup Smoke Verification
 - Verified `MainWindow` instantiates, renders on Windows desktop, and exits cleanly (`exit code 0`) via `QTimer.singleShot` close/quit test.
 
+### Phase 2 Automated Tests (`tests/test_phase2_capture.py`)
+Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (13 total tests passed in 10.63s, including all 5 Phase 1 tests):
+- `test_adapter_classification_and_primary_ip` — **PASSED**
+- `test_extract_basic_packet_record_accuracy_and_direction` — **PASSED** (verifies TCP on port 443 stays labeled `TCP`, plus UDP, ICMP, ARP, and Incoming/Outgoing/Unknown direction)
+- `test_capture_engine_lifecycle_and_bounded_queue` — **PASSED** (verifies bounded queue capacity=2 dropping overflow cleanly)
+- `test_capture_engine_permission_error_message` — **PASSED**
+- `test_packet_table_model_bounded_eviction` — **PASSED**
+- `test_live_capture_view_pause_resume_and_clear` — **PASSED** (verifies Pause Display buffers packets without losing stats and Resume flushes into table)
+- `test_formatters` — **PASSED**
+- `test_extract_ip_list_handles_scapy_mapping` — **PASSED**
+
+### Phase 2 Live Capture Verification (Real Windows 11 `Wi-Fi` Adapter)
+- `InterfaceManager.list_interfaces()` detected 12 Windows NPF interfaces (`Wi-Fi`, `Ethernet`, `Tailscale`, `Loopback Pseudo-Interface 1`, etc.) with both IPv4 and IPv6 addresses.
+- `CaptureEngine` captured 43 real packets (`11,651 B`) over 2.0s on `Wi-Fi` (`MediaTek Wi-Fi 6 MT7920 Wireless LAN Card`), accurately classifying `22 Incoming` (`6,219 B`) and `21 Outgoing` (`5,432 B`) IPv6 TCP packets with `0` queue drops and clean thread shutdown.
+- GUI startup + `navigate_to('live_capture')` + `close()` smoke test exited with code 0.
+
 ---
 
 ## 11. Issues and Troubleshooting
@@ -220,6 +249,8 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v`
 1. **Global vs. Virtual Environment Packages:** `PySide6`, `pandas`, `pyqtgraph`, `reportlab`, and `pytest` were pre-installed in the global Python 3.14.6 environment, while `scapy` and `pyinstaller` are not yet installed. Creating `.venv` with `--system-site-packages` allows immediate Phase 1 execution without duplicating large packages; `scapy` will be installed before Phase 2 live capture work.
 2. **Harmless `pyreadline3` teardown message on pytest exit:** Observed `OSError: [WinError -1073741816]` inside `pyreadline3` `__del__` after `pytest` completed with exit code 0 (external package teardown artifact when stdout handle closes in non-interactive shell; does not affect application or test results).
 3. **`main.py` base directory resolution bug caught during Phase 1:** Initial draft used `Path(__file__).resolve().parent.parent` instead of `.parent`; corrected to `Path(__file__).resolve().parent` before testing.
+4. **Scapy `iface.ips` `defaultdict` structure caught during Phase 2 live test:** In Scapy 2.8.0 on Windows, `iface.ips` is a `defaultdict(list, {4: [...], 6: [...]})` rather than a flat list. Iterating over it directly produced bogus `4`/`6` strings and dropped IPv6 addresses (causing IPv6 traffic direction to show `Unknown`). Fixed via `_extract_ip_list()` in `engine/interface_manager.py` and verified with unit + live `Wi-Fi` capture tests.
+5. **Loopback capture permissions on Npcap:** On this Windows 11 host, capturing `\Device\NPF_Loopback` inside restricted/non-admin contexts can fail with Npcap's *"Admin-only Mode"* error, whereas `Wi-Fi` (`\Device\NPF_{...}`) captured cleanly in standard user context. `CaptureEngine` catches this safely and surfaces actionable permission guidance.
 
 ---
 
@@ -228,15 +259,17 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v`
 1. **SQLite-backed Settings in Phase 1:** Rather than creating a separate JSON config file that would later be replaced or duplicated, `DatabaseManager` + `SettingsManager` store settings in `data/analyzer.db` (`app_settings` table) from Phase 1. This aligns directly with Layer 4 architecture and sets up transactional storage early.
 2. **Explicit Phase-Labelled Placeholders (`ModulePlaceholderView`):** Unimplemented modules (Phases 2–9) are wired into the sidebar so navigation works end-to-end without dead buttons, while clearly stating *"Scheduled for Phase X — Not Yet Implemented"* and showing zero fabricated metrics.
 3. **Header + Settings Synchronization:** Toggling Light/Dark theme from either the top header button or `SettingsView` updates SQLite immediately and synchronizes both controls.
+4. **Virtualized `QAbstractTableModel` + Bounded `Queue(10000)`:** Used `PacketTableModel` (`QAbstractTableModel`) instead of `QTableWidget` and bounded both the background capture queue (`10,000` items) and retained UI rows (`settings.max_in_memory_packets`, default `50,000`) plus paused-display buffer (`deque(maxlen=...)`) so high-traffic captures do not freeze the GUI or exhaust memory.
+5. **Conservative Phase 2 Protocol & Direction Accuracy:** In Phase 2, packets are labeled strictly by decoded network/transport layers (`TCP`, `UDP`, `ICMP`, `ICMPv6`, `ARP`, `IPv4`, `IPv6`, `Ethernet`) without guessing application protocols from ports, and `Incoming`/`Outgoing` direction is assigned only when source or destination IP matches the selected adapter's actual IPv4/IPv6 addresses.
 
 ---
 
 ## 13. Current Project State
 
-- **What works:** Application entry point (`main.py`), rotating file + console logging (`logs/`), SQLite `app_settings` table (`data/analyzer.db`), 10-route sidebar navigation, Light & Dark themes with live toggle, empty-state Dashboard with genuine system environment checks (OS, Python, PySide6, Npcap presence, SQLite), persistent Settings page, and 5 passing automated tests.
-- **What is incomplete:** Modules 1–7 (`Live Capture`, `Packet Explorer`, `Protocol Analysis`, `Traffic Analytics`, `IP & Connections`, `PCAP Analysis`, `Reports`), built-in `User Manual`, `scapy` installation, and PyInstaller `.exe` packaging.
-- **What is broken:** Nothing known in Phase 1 scope.
-- **Next step:** Phase 2 — Install `scapy`, implement `engine/interface_manager.py` and `engine/capture_engine.py`, and build the Live Capture view (`ui/capture/`).
+- **What works:** Everything from Phase 1 plus Scapy 2.8.0 + Npcap capture readiness checks, 12-adapter Windows interface enumeration (IPv4 + IPv6), live packet capture on real hardware (`Wi-Fi` verified), virtualized bounded live packet table, Start/Stop/Pause Display/Clear controls, live PPS/throughput/direction stats, Dashboard & header synchronization, safe worker shutdown, and 13 passing automated tests.
+- **What is incomplete:** Modules 2–7 (`Packet Explorer`, `Protocol Analysis`, `Traffic Analytics`, `IP & Connections`, `PCAP Analysis`, `Reports`), built-in `User Manual`, and PyInstaller `.exe` packaging.
+- **What is broken:** Nothing known in Phases 1–2 scope.
+- **Next step:** Phase 3 — Implement deep packet parsing (`engine/packet_parser.py`), verified vs. inferred protocol classification (`engine/protocol_detector.py`), and the `Packet Explorer` + `Protocol Analysis` views (`ui/packets/`, `ui/protocols/`).
 
 ---
 
@@ -259,6 +292,7 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v`
 
 - **Repository Status:** Local Git repository initialized on branch `main` (`git init -b main`). Remote origin not yet configured/verified.
 - **Milestone Status:**
-  - **Phase 1 (Project Foundation and Desktop UI):** **Completed locally** (Git commit & GitHub push pending user execution and confirmation).
-- **Recommended Phase 1 Commit Message:** `Complete Phase 1: Project foundation, PySide6 shell, themes, and SQLite settings`
+  - **Phase 1 (Project Foundation and Desktop UI):** **Completed locally** (Git commit & GitHub push not yet confirmed).
+  - **Phase 2 (Network Interface Detection and Live Capture):** **Completed locally** (Git commit & GitHub push pending user execution and confirmation).
+- **Recommended Phase 2 Commit Message:** `Complete Phase 2: Network interface detection, live capture engine, and packet table UI`
 - **Confirmation Policy:** Do not mark Phase 1 as pushed to GitHub until the user confirms the push or it is verified via Git output.

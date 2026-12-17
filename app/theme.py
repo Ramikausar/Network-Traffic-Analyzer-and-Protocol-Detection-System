@@ -146,6 +146,46 @@ def build_stylesheet(palette: ThemePalette) -> str:
         font-weight: 600;
     }}
 
+    QLabel#StatusBadgeActive {{
+        background-color: rgba(34, 197, 94, 0.16);
+        color: {p.success};
+        border: 1px solid {p.success};
+        border-radius: 11px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+
+    QLabel#StatusBadgePaused {{
+        background-color: rgba(245, 158, 11, 0.16);
+        color: {p.warning};
+        border: 1px solid {p.warning};
+        border-radius: 11px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+
+    QLabel#StatusBadgeError {{
+        background-color: rgba(239, 68, 68, 0.16);
+        color: {p.danger};
+        border: 1px solid {p.danger};
+        border-radius: 11px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+
+    QLabel#ErrorBanner {{
+        background-color: rgba(239, 68, 68, 0.12);
+        color: {p.danger};
+        border: 1px solid {p.danger};
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 12px;
+        font-weight: 500;
+    }}
+
     QLabel#InfoChip {{
         background-color: {p.surface_alt_bg};
         color: {p.text_secondary};
@@ -224,6 +264,50 @@ def build_stylesheet(palette: ThemePalette) -> str:
 
     QPushButton#PrimaryButton:hover {{
         background-color: {p.accent_hover};
+    }}
+
+    QPushButton#DangerButton {{
+        background-color: rgba(239, 68, 68, 0.14);
+        color: {p.danger};
+        border: 1px solid {p.danger};
+        font-weight: 600;
+    }}
+
+    QPushButton#DangerButton:hover {{
+        background-color: {p.danger};
+        color: #FFFFFF;
+    }}
+
+    QPushButton:disabled {{
+        opacity: 0.45;
+        color: {p.text_muted};
+    }}
+
+    QTableView {{
+        background-color: {p.surface_bg};
+        alternate-background-color: {p.surface_alt_bg};
+        color: {p.text_primary};
+        border: 1px solid {p.border};
+        border-radius: 8px;
+        selection-background-color: {p.nav_active_bg};
+        selection-color: {p.text_primary};
+        gridline-color: {p.border};
+    }}
+
+    QHeaderView::section {{
+        background-color: {p.surface_alt_bg};
+        color: {p.text_secondary};
+        border: none;
+        border-bottom: 1px solid {p.border};
+        border-right: 1px solid {p.border};
+        padding: 6px 8px;
+        font-weight: 600;
+        font-size: 12px;
+    }}
+
+    QCheckBox {{
+        color: {p.text_secondary};
+        spacing: 6px;
     }}
 
     QComboBox, QSpinBox, QLineEdit {{

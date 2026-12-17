@@ -31,7 +31,7 @@ NAV_ITEMS: tuple[NavItem, ...] = (
         title="Live Capture",
         subtitle="Capture real packets from Wi-Fi and Ethernet interfaces",
         phase=2,
-        implemented=False,
+        implemented=True,
         planned_summary="Interface selection via Scapy/Npcap, start/stop/pause controls, and bounded live packet table.",
     ),
     NavItem(

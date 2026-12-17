@@ -23,8 +23,9 @@ from PySide6.QtWidgets import (
 
 from app import __app_name__, __version__
 from app.navigation import NAV_ITEMS, NavItem
-from app.settings import SettingsManager
+from app.settings import AppSettings, SettingsManager
 from app.theme import apply_theme
+from ui.capture.live_capture_view import LiveCaptureView
 from ui.common.module_placeholder import ModulePlaceholderView
 from ui.dashboard.dashboard_view import DashboardView
 from ui.settings.settings_view import SettingsView
@@ -143,7 +144,7 @@ class MainWindow(QMainWindow):
 
         self._iface_chip = QLabel("Interface: None")
         self._iface_chip.setObjectName("InfoChip")
-        self._iface_chip.setToolTip("Active capture network interface (Phase 2).")
+        self._iface_chip.setToolTip("Active capture network interface.")
 
         self._status_badge = QLabel("Status: Idle")
         self._status_badge.setObjectName("StatusBadgeIdle")
@@ -161,15 +162,32 @@ class MainWindow(QMainWindow):
 
     def _register_views(self) -> None:
         dashboard = DashboardView(db_path=self._db_path, parent=self)
+        live_capture = LiveCaptureView(settings=self._settings_manager.current, parent=self)
         settings_view = SettingsView(settings_manager=self._settings_manager, parent=self)
+
         settings_view.theme_changed.connect(self._apply_current_theme)
         settings_view.settings_saved.connect(self._on_settings_saved)
 
+        live_capture.interface_changed.connect(self._on_interface_changed)
+        live_capture.interface_changed.connect(dashboard.update_selected_interface)
+        live_capture.status_changed.connect(self._on_status_changed)
+        live_capture.stats_updated.connect(dashboard.update_live_stats)
+
+        self._dashboard_view = dashboard
+        self._live_capture_view = live_capture
         self._settings_view = settings_view
+
+        # Initialize header & dashboard with the initially detected interface
+        initial_iface = live_capture._current_interface()
+        if initial_iface is not None:
+            self._on_interface_changed(initial_iface.name)
+            dashboard.update_selected_interface(initial_iface.name)
 
         for item in NAV_ITEMS:
             if item.key == "dashboard":
                 widget: QWidget = dashboard
+            elif item.key == "live_capture":
+                widget = live_capture
             elif item.key == "settings":
                 widget = settings_view
             else:
@@ -213,7 +231,23 @@ class MainWindow(QMainWindow):
         self._theme_toggle_btn.setText(label)
 
     def _on_settings_saved(self, settings: object) -> None:
+        if isinstance(settings, AppSettings):
+            self._live_capture_view.apply_settings(settings)
         self.statusBar().showMessage("Settings saved successfully.", 4000)
+
+    def _on_interface_changed(self, interface_name: str) -> None:
+        self._iface_chip.setText(f"Interface: {interface_name or 'None'}")
+
+    def _on_status_changed(self, status_text: str) -> None:
+        self._status_badge.setText(f"Status: {status_text}")
+        badge_map = {
+            "Capturing": "StatusBadgeActive",
+            "Display Paused": "StatusBadgePaused",
+            "Error": "StatusBadgeError",
+        }
+        self._status_badge.setObjectName(badge_map.get(status_text, "StatusBadgeIdle"))
+        self._status_badge.style().unpolish(self._status_badge)
+        self._status_badge.style().polish(self._status_badge)
 
     @staticmethod
     def _find_nav_item(key: str) -> NavItem | None:
@@ -224,5 +258,6 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Handle safe application shutdown and resource cleanup."""
-        logger.info("Application shutting down cleanly.")
+        logger.info("Application shutting down cleanly; stopping capture engine if active.")
+        self._live_capture_view.shutdown()
         super().closeEvent(event)
