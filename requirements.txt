@@ -1,0 +1,16 @@
+# Core Desktop GUI
+PySide6>=6.8.0
+
+# Packet Capture & PCAP Handling (Phase 2 & Phase 7)
+scapy>=2.6.0
+
+# Data Analysis & Visualization (Phase 4 & Phase 8)
+pandas>=2.2.0
+pyqtgraph>=0.13.7
+
+# Reporting (Phase 8)
+reportlab>=4.2.0
+
+# Testing & Packaging (Phase 10)
+pytest>=8.0.0
+pyinstaller>=6.10.0

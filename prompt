@@ -1,0 +1,1597 @@
+# MASTER PROJECT PROMPT
+# Network Traffic Analyzer and Protocol Detection System
+
+## 1. Your Role
+
+Act as a senior Python desktop application developer, computer networking engineer, software architect, and technical mentor.
+
+I am developing this project as my MCA Semester 4 final-year academic project. You will help me design, implement, test, document, and package a complete desktop application.
+
+You must work systematically, explain important technical decisions, and build the project in manageable phases.
+
+Do not simply generate a large amount of code at once. First establish a working foundation, then implement and verify each module.
+
+The final application must be functional, technically accurate, stable, and suitable for an MCA final-year project demonstration.
+
+---
+
+# 2. Project Overview
+
+**Project Name:** Network Traffic Analyzer and Protocol Detection System
+
+**Project Type:** Windows Desktop Application
+
+**Primary Purpose:**
+
+Develop a lightweight, Wireshark-style network traffic analyzer that captures real network packets from the computer's network interfaces, identifies protocols, inspects packet details, analyzes network traffic, and generates reports.
+
+The application should allow users to understand what is happening on their network through a user-friendly graphical interface.
+
+It should provide both:
+
+1. Live Network Analysis — capture and analyze packets from an actual network interface.
+2. Offline PCAP Analysis — open previously captured PCAP/PCAPNG files and analyze their contents.
+
+This is an educational and network-analysis application, not an intrusion detection or network security enforcement system.
+
+## 3. Primary Objectives
+
+The application must:
+
+- Capture real network packets from available Wi-Fi and Ethernet interfaces.
+- Display live network traffic.
+- Identify and classify network protocols.
+- Inspect individual packets and their protocol headers.
+- Analyze network traffic volume and protocol distribution.
+- Identify IP addresses and communication endpoints.
+- Provide packet filtering and searching.
+- Save captured traffic in PCAP/PCAPNG format.
+- Open and analyze existing PCAP/PCAPNG files.
+- Generate traffic reports and export analysis results.
+- Provide an easy-to-use desktop interface.
+- Be distributable as a Windows executable.
+- Demonstrate practical knowledge of networking, packet analysis, Linux/Windows networking concepts, Python, and software development.
+
+**Critical requirement:** All live traffic statistics, packet information, protocol counts, charts, and connection details must originate from actual captured or imported packet data. Never generate fake packets or fabricate live statistics.
+
+---
+
+# 4. Development Environment
+
+My primary development environment is:
+
+- Operating System: Windows 11
+- Laptop: Lenovo LOQ
+- Processor: Use the available system resources appropriately.
+- RAM: 32 GB
+- Storage: 1 TB SSD
+- GPU: NVIDIA RTX 5060 8 GB
+
+Develop and test the application primarily on Windows 11.
+
+The project should run on my laptop without requiring additional servers or cloud infrastructure.
+
+I will use Antigravity as the AI coding environment.
+
+The application must be designed as a genuine desktop application, not a website.
+
+---
+
+# 5. Technology Stack
+
+Use the following technology stack unless a technical limitation requires a justified alternative.
+
+| Component | Technology | Purpose |
+|---|---|---|
+| Programming language | Python 3 | Main development language |
+| Desktop GUI | PySide6 (Qt) | Desktop interface |
+| Packet capture and decoding | Scapy | Packet capture and parsing |
+| Windows packet capture | Npcap | Access to network packets |
+| Database | SQLite | Session and analysis metadata |
+| Data analysis | Pandas | Traffic analytics and reports |
+| Charts | PyQtGraph or suitable Qt-compatible library | Visual analytics |
+| PCAP handling | Scapy | Import/export PCAP files |
+| Application packaging | PyInstaller | Windows executable |
+| Testing | Pytest | Automated testing |
+| Version control | Git and GitHub | Source code management |
+
+### Important technology restrictions
+
+- Do not use React.
+- Do not use Node.js.
+- Do not use FastAPI or Flask for the main application.
+- Do not make the application browser-based.
+- Do not create a web dashboard instead of the desktop application.
+- Do not introduce unnecessary technologies.
+- Do not add a backend server unless a specific requirement genuinely needs one.
+
+Use Python and PySide6 as the primary application development technologies.
+
+---
+
+# 6. Application Architecture
+
+Use a modular, layered architecture.
+
+### Layer 1: Presentation Layer
+
+Responsible for the graphical desktop interface.
+
+Technology: PySide6.
+
+Responsibilities:
+- Main application window.
+- Sidebar navigation.
+- Dashboard.
+- Packet table.
+- Packet details.
+- Charts.
+- Filters and search.
+- Settings.
+- User manual.
+
+### Layer 2: Application and Processing Layer
+
+Responsible for application logic.
+
+Responsibilities:
+- Capture session management.
+- Packet processing.
+- Protocol detection.
+- Packet filtering.
+- Connection tracking.
+- Traffic statistics.
+- Report generation.
+- PCAP operations.
+
+### Layer 3: Capture and Network Layer
+
+Responsible for interacting with actual network interfaces.
+
+Technology: Scapy and Npcap.
+
+Responsibilities:
+- Network interface detection.
+- Live packet capture.
+- Packet parsing.
+- Protocol decoding.
+- Packet metadata extraction.
+
+### Layer 4: Storage Layer
+
+Technology: SQLite and PCAP/PCAPNG files.
+
+Responsibilities:
+- Capture session metadata.
+- Application settings.
+- Optional packet metadata.
+- Analysis history.
+- Report metadata.
+
+Original packet captures should be preserved in PCAP/PCAPNG files rather than relying on SQLite as the only packet storage mechanism.
+
+### Architecture principles
+
+- Keep UI, capture, processing, and storage logic separate.
+- Use reusable classes and functions.
+- Avoid putting the entire application inside one Python file.
+- Use background workers for packet capture and processing.
+- Never allow heavy packet processing to freeze the GUI.
+- Use bounded queues and controlled UI refresh intervals.
+- Implement safe application shutdown.
+- Properly stop capture workers and release resources.
+- Handle exceptions and log meaningful errors.
+- Use appropriate SQLite transactions.
+- Avoid unbounded memory growth.
+
+---
+
+# 7. Core Application Modules
+
+The application must contain the following seven main functional modules.
+
+## Module 1: Live Traffic Monitoring
+
+Purpose: Capture and display real-time network traffic.
+
+Features:
+
+- Detect available network interfaces.
+- Display interface name and description.
+- Show Wi-Fi and Ethernet adapters where available.
+- Allow the user to select a network interface.
+- Start packet capture.
+- Stop packet capture.
+- Pause and resume display updates without corrupting capture data.
+- Display live packets in a table.
+- Show packet arrival timestamps.
+- Show source IP address.
+- Show destination IP address.
+- Show source port.
+- Show destination port.
+- Show detected protocol.
+- Show packet length.
+- Show TCP flags where applicable.
+- Display live packet count.
+- Display incoming and outgoing traffic where direction can be reliably determined.
+- Display traffic throughput.
+- Show capture status and selected interface.
+
+The interface should include clear capture controls and a visible capture status indicator.
+
+Important: Normal packet capture on a laptop generally exposes traffic visible to that laptop's selected network interface. Do not claim that it captures every device's Wi-Fi traffic automatically.
+
+## Module 2: Protocol Detection
+
+Purpose: Identify the protocols present in captured packets.
+
+Support protocol identification and decoding for:
+
+- Ethernet
+- IPv4
+- IPv6
+- ARP
+- ICMP
+- ICMPv6
+- TCP
+- UDP
+- DNS
+- DHCP
+- HTTP
+- HTTPS/TLS
+- SSH
+- FTP, where decodable
+- NTP
+- Other protocols supported by the decoding engine
+
+Features:
+
+- Identify the protocol stack of each packet.
+- Display protocol distribution.
+- Count packets by protocol.
+- Calculate bytes transferred by protocol.
+- Display protocol percentages.
+- Show detected transport-layer protocols.
+- Identify common application-layer protocols when sufficient packet information is available.
+
+**Protocol detection accuracy requirement:**
+
+Do not identify a protocol only because a port number matches.
+
+Clearly distinguish:
+
+- Verified: supported by actual packet decoding.
+- Inferred: estimated from port or other limited metadata.
+- Unknown: protocol cannot be identified.
+- Not Decoded: insufficient decoder support or packet information.
+
+For example, port 443 alone must not be treated as proof that a packet contains HTTPS traffic.
+
+## Module 3: Packet Inspection
+
+Purpose: Allow users to inspect individual captured packets.
+
+When a user selects a packet, display its detailed information.
+
+Features:
+
+### Packet Summary
+- Timestamp
+- Packet length
+- Source and destination
+- Protocol
+- Capture interface, if available
+
+### Ethernet Information
+- Source MAC address
+- Destination MAC address
+- EtherType
+
+### IP Information
+- Source IP
+- Destination IP
+- IP version
+- TTL or Hop Limit
+- Header length
+- Identification, where applicable
+- Fragmentation information
+
+### TCP Information
+- Source port
+- Destination port
+- Sequence number
+- Acknowledgment number
+- TCP flags
+- Window size
+- Header length
+
+### UDP Information
+- Source port
+- Destination port
+- UDP length
+- Checksum
+
+### DNS Information
+- Query name
+- Query type
+- Response information, where available
+
+### Additional Information
+- Decoded protocol layers.
+- Available payload information.
+- Hexadecimal packet view.
+- ASCII packet view.
+- Raw packet information where supported.
+
+Provide a structured packet-details interface with expandable protocol layers.
+
+Do not pretend encrypted HTTPS/TLS payloads are readable. Show available metadata and explain that encrypted application content cannot normally be inspected without appropriate decryption material.
+
+Clearly identify truncated or unavailable packet data.
+
+## Module 4: Traffic Statistics and Analytics
+
+Purpose: Present useful analytical information based on captured traffic.
+
+Features:
+
+- Total packets captured.
+- Total bytes captured.
+- Average packet size.
+- Maximum packet size.
+- Minimum packet size.
+- Packets per second.
+- Traffic throughput.
+- Protocol distribution.
+- Top source IP addresses.
+- Top destination IP addresses.
+- Top communication endpoints.
+- TCP versus UDP distribution.
+- Traffic over time.
+- Packet size distribution.
+- Incoming versus outgoing traffic when reliably identifiable.
+
+Use clear charts and visual summaries.
+
+Recommended charts:
+
+1. Protocol distribution — pie or doughnut chart.
+2. Traffic over time — line chart.
+3. Top source IPs — bar chart.
+4. Top destination IPs — bar chart.
+5. TCP versus UDP — comparison chart.
+6. Packet size distribution — histogram.
+
+All statistics must be calculated from actual data.
+
+When no packets are available, show a genuine empty state instead of sample statistics.
+
+Sample PCAP files may be supported in a clearly labelled sample or offline-analysis mode, separate from live capture.
+
+## Module 5: IP and Connection Analysis
+
+Purpose: Analyze communication endpoints and observed connections.
+
+Features:
+
+- List source IP addresses.
+- List destination IP addresses.
+- Identify frequently communicating endpoints.
+- Display observed source and destination ports.
+- Identify TCP and UDP traffic.
+- Track observed TCP communication flows.
+- Show connection-related packet counts.
+- Show total bytes exchanged where measurable.
+- Show first and last observed packet timestamps.
+- Provide endpoint-based filtering.
+
+Do not claim to know the actual state of every connection on the operating system solely from passive packet capture.
+
+If connection state is inferred from packet observations, clearly label it as observed or inferred.
+
+Do not fabricate connection durations or directions.
+
+## Module 6: Packet Filtering and Search
+
+Purpose: Make packet analysis easier.
+
+Features:
+
+- Filter by source IP.
+- Filter by destination IP.
+- Filter by protocol.
+- Filter by source port.
+- Filter by destination port.
+- Filter by packet size.
+- Search packet information.
+- Combine supported filters.
+- Clear filters.
+- Display the number of matching packets.
+
+Where practical, provide a simple filter syntax inspired by Wireshark.
+
+Examples:
+
+```text
+tcp
+udp
+dns
+icmp
+ip.addr == 192.168.1.10
+tcp.port == 443
+udp.port == 53
+```
+
+Important:
+
+Do not advertise Wireshark-compatible filter syntax unless it is actually implemented and tested.
+
+Clearly document which expressions are supported.
+
+Filtering must not modify or delete the original captured packet data.
+
+## Module 7: Reports and PCAP Analysis
+
+Purpose: Save, import, inspect, and export network analysis data.
+
+### Live Capture Saving
+
+Features:
+
+- Save captured traffic as PCAP.
+- Support PCAPNG where implemented and verified.
+- Choose a destination file.
+- Set a capture filename.
+- Preserve original packet contents and timestamps as supported by the capture format.
+- Handle file-writing errors.
+- Properly close capture files.
+
+### Offline PCAP Analysis
+
+Features:
+
+- Open an existing PCAP file.
+- Open an existing PCAPNG file.
+- Read packet metadata.
+- Decode protocols.
+- Display packets.
+- Inspect individual packets.
+- Apply filters.
+- Generate statistics.
+- Create reports.
+
+Live and offline analysis must reuse the same packet parsing, protocol classification, and analytics logic wherever possible.
+
+### Reports and Exports
+
+Support:
+
+- Export packet information to CSV.
+- Export traffic statistics.
+- Generate an analysis summary.
+- Generate PDF reports if practical.
+- Include capture information and report-generation date.
+- Include protocol distribution.
+- Include top endpoints.
+- Include traffic statistics.
+- Include relevant charts.
+
+Clearly distinguish original captured information from derived analytical information.
+
+---
+
+# 8. Features Explicitly Excluded
+
+Do not implement the following features unless I explicitly change the requirements:
+
+- Alerts and event detection.
+- Alert engine.
+- Anomaly detection.
+- Intrusion detection.
+- Repeated connection alerts.
+- DNS threshold alerts.
+- Security notifications.
+- IP blocking.
+- Firewall management.
+- Network access control.
+- Automatic threat detection.
+- Automatic device disconnection.
+
+The project is a network traffic analysis and protocol detection application.
+
+Do not expand it into a cybersecurity monitoring or firewall management product.
+
+---
+
+# 9. User Interface and Experience
+
+Design a professional, modern, minimal, and user-friendly desktop interface.
+
+The application should look like a polished commercial desktop utility rather than a basic academic Python application.
+
+### Main Layout
+
+Use:
+
+- Left sidebar navigation.
+- Main content area.
+- Top application header.
+- Status indicators.
+- Consistent spacing.
+- Clear typography.
+- Appropriate icons.
+- Well-designed tables.
+- Interactive charts.
+
+### Navigation
+
+The sidebar should contain:
+
+1. Dashboard
+2. Live Capture
+3. Packet Explorer
+4. Protocol Analysis
+5. Traffic Analytics
+6. IP & Connections
+7. PCAP Analysis
+8. Reports
+9. User Manual
+10. Settings
+
+### Visual Design
+
+Include:
+
+- Light theme.
+- Dark theme.
+- Smooth but subtle animations.
+- Consistent colors.
+- Clear buttons.
+- Useful tooltips.
+- Loading indicators.
+- Empty states.
+- Error messages.
+- Success messages.
+- Confirmation dialogs for important actions.
+
+Avoid excessive animations and unnecessary visual effects.
+
+### Dashboard
+
+The dashboard should provide an overview of the current or most recently selected analysis session.
+
+It can display:
+
+- Capture status.
+- Selected interface.
+- Total packets.
+- Total bytes.
+- Current traffic rate.
+- Protocol distribution.
+- Recent traffic activity.
+- Top endpoints.
+
+Do not display fabricated information when no capture session or imported file exists.
+
+### Application Quality
+
+- No broken navigation.
+- No nonfunctional buttons.
+- No fake charts.
+- No placeholder screens presented as completed features.
+- No GUI freezing during capture.
+- No unnecessary popups.
+- Clear error handling.
+- Consistent behavior across modules.
+
+---
+
+# 10. Built-in User Manual
+
+Include a dedicated User Manual section inside the application.
+
+It must explain how to use the application.
+
+Include:
+
+1. Project introduction.
+2. Application requirements.
+3. Installation instructions.
+4. Npcap installation.
+5. Administrator permissions and capture requirements.
+6. Network interface selection.
+7. Starting live capture.
+8. Stopping capture.
+9. Understanding the packet table.
+10. Protocol detection.
+11. Packet inspection.
+12. Understanding TCP flags.
+13. Understanding IP addresses and ports.
+14. Traffic analytics.
+15. Packet filtering.
+16. Saving PCAP files.
+17. Opening PCAP/PCAPNG files.
+18. Exporting reports.
+19. Changing themes.
+20. Troubleshooting.
+21. Privacy considerations.
+22. Known limitations.
+
+Use simple explanations suitable for students and beginners in networking.
+
+The manual must reflect the actual implemented application, not planned or imaginary features.
+
+---
+
+# 11. Accuracy, Privacy and Technical Limitations
+
+These rules are mandatory.
+
+### Real Data Only
+
+Never generate fake live packet information.
+
+Never hardcode traffic statistics and present them as actual measurements.
+
+Never create fabricated IP addresses, connections, protocol counts, packet sizes, or timestamps for live mode.
+
+### Packet Accuracy
+
+Preserve original packet information wherever possible.
+
+Avoid modifying packet contents during capture or export.
+
+Ensure packet timestamps and packet lengths are handled correctly.
+
+### Protocol Accuracy
+
+Use actual packet decoding.
+
+Do not assume application protocols solely from port numbers.
+
+Mark uncertain results as inferred or unknown.
+
+### Encryption
+
+HTTPS/TLS traffic is generally encrypted.
+
+The application may display available metadata, such as IP addresses, ports, TLS information, and visible handshake details, depending on the captured packets.
+
+Do not claim that it can read encrypted HTTPS application content.
+
+### Capture Limitations
+
+Document:
+
+- Npcap requirements.
+- Administrator permission requirements where applicable.
+- Interface-specific capture limitations.
+- Packet loss possibilities.
+- Capture buffer limitations.
+- Network adapter offloading effects.
+- Traffic visibility limitations.
+- Encrypted payload limitations.
+- Direction-identification limitations.
+
+Do not hide technical limitations.
+
+### Privacy
+
+Do not upload captured network traffic to external servers.
+
+Keep captures and reports locally unless I explicitly request otherwise.
+
+Do not include passwords, secrets, or sensitive captured payloads in logs or reports unnecessarily.
+
+---
+
+# 12. Project Folder Structure
+
+Use a clean and modular structure similar to the following.
+
+You may improve the structure if technically necessary, but document any major architectural changes.
+
+```text
+NetworkTrafficAnalyzer/
+│
+├── main.py
+│
+├── app/
+│   ├── main_window.py
+│   ├── navigation.py
+│   ├── theme.py
+│   └── settings.py
+│
+├── ui/
+│   ├── dashboard/
+│   ├── capture/
+│   ├── packets/
+│   ├── protocols/
+│   ├── analytics/
+│   ├── connections/
+│   ├── pcap/
+│   ├── reports/
+│   └── manual/
+│
+├── engine/
+│   ├── capture_engine.py
+│   ├── interface_manager.py
+│   ├── packet_parser.py
+│   ├── protocol_detector.py
+│   ├── packet_filter.py
+│   ├── connection_tracker.py
+│   └── traffic_analyzer.py
+│
+├── database/
+│   ├── db.py
+│   ├── models.py
+│   └── repositories.py
+│
+├── services/
+│   ├── pcap_service.py
+│   ├── report_service.py
+│   └── export_service.py
+│
+├── assets/
+│
+├── captures/
+│
+├── reports/
+│
+├── tests/
+│
+├── requirements.txt
+├── README.md
+├── PROJECT_DOCUMENTATION.md
+└── .gitignore
+```
+
+Do not create empty files just to match the structure.
+
+Create modules when they are needed and implement meaningful functionality in them.
+
+---
+
+# 13. VERY IMPORTANT: Persistent Project Documentation
+
+## Create One Central Project Memory File
+
+Create a file named:
+
+**PROJECT_DOCUMENTATION.md**
+
+Place it in the root directory of the project.
+
+This file is the single authoritative source of project knowledge and development history.
+
+Its purpose is to preserve the complete context of the project from initial development through final submission.
+
+I want this file to function as persistent project memory for you.
+
+Whenever I return to Antigravity and ask for a modification, new feature, bug fix, or improvement, you must read this file before making any changes.
+
+Do not assume you remember the entire project from previous conversations.
+
+### What the Documentation Must Contain
+
+Maintain the following sections:
+
+#### 1. Project Overview
+- Project name.
+- Purpose.
+- Objectives.
+- Scope.
+- Target users.
+- Current development stage.
+
+#### 2. Requirements
+- Functional requirements.
+- Non-functional requirements.
+- Explicitly excluded features.
+- Technical constraints.
+- User expectations.
+
+#### 3. Technology Stack
+- Technologies used.
+- Library versions.
+- Dependencies.
+- Reasons for important technology choices.
+
+#### 4. Architecture
+- Overall architecture.
+- Application layers.
+- Data flow.
+- Packet capture workflow.
+- Packet processing workflow.
+- Database architecture.
+- Module relationships.
+
+#### 5. Project Structure
+Maintain an updated explanation of important folders and files.
+
+Whenever files are created, removed, renamed, or significantly modified, update this section.
+
+#### 6. Feature Implementation Status
+
+Maintain a table similar to:
+
+| Feature | Status | Notes |
+|---|---|---|
+| Desktop UI | Pending | |
+| Interface Detection | Pending | |
+| Live Capture | Pending | |
+| Protocol Detection | Pending | |
+| Packet Inspection | Pending | |
+| Traffic Analytics | Pending | |
+| IP Analysis | Pending | |
+| Filtering | Pending | |
+| PCAP Import/Export | Pending | |
+| Reports | Pending | |
+| User Manual | Pending | |
+| Windows Packaging | Pending | |
+
+Use meaningful statuses:
+
+- Pending
+- In Progress
+- Implemented
+- Tested
+- Completed
+- Blocked
+
+Do not mark a feature as tested or completed unless it has actually been tested.
+
+#### 7. Database Documentation
+- Tables.
+- Columns.
+- Data types.
+- Relationships.
+- Database changes.
+- Migration details.
+
+#### 8. Development History
+
+Maintain a chronological development log.
+
+For every major development task, record:
+
+- Date.
+- Phase.
+- Task.
+- Files created.
+- Files modified.
+- Files deleted.
+- Features implemented.
+- Technical decisions.
+- Bugs encountered.
+- Fixes applied.
+- Tests performed.
+- Test results.
+
+#### 9. Testing Documentation
+- Unit tests.
+- Integration tests.
+- Live capture tests.
+- PCAP tests.
+- Protocol decoding tests.
+- Performance tests.
+- Known failures.
+- Verification against Wireshark where practical.
+
+#### 10. Issues and Troubleshooting
+Maintain known issues, their causes, solutions, and unresolved problems.
+
+#### 11. Technical Decisions
+Record important architectural and implementation decisions with their reasons.
+
+#### 12. Current Project State
+This section is especially important.
+
+It must clearly explain:
+
+- What currently works.
+- What has been implemented.
+- What has been tested.
+- What is incomplete.
+- What is broken.
+- What needs improvement.
+- What should be developed next.
+
+#### 13. Future Improvements
+Record ideas that are approved but not yet implemented.
+
+Keep them separate from completed features.
+
+#### 14. Deployment and Packaging
+Record:
+
+- Installation requirements.
+- Dependency installation.
+- Npcap requirements.
+- Build instructions.
+- PyInstaller configuration.
+- Executable generation.
+- Deployment testing.
+
+#### 15. GitHub Progress
+Record:
+
+- Repository status, when known.
+- Completed development milestones.
+- Recommended commit messages.
+- Whether I have confirmed pushing a milestone.
+- Any known Git-related issues.
+
+Never record a GitHub push as successful without confirmation or actual verification.
+
+---
+
+# 14. Mandatory Documentation Workflow
+
+Every time I ask you to make a change, follow this workflow.
+
+### Step 1: Read Before Changing
+
+Read the existing `PROJECT_DOCUMENTATION.md` first.
+
+Understand:
+
+- Current architecture.
+- Existing modules.
+- Implemented features.
+- Pending features.
+- Existing database structure.
+- Known issues.
+- Previous technical decisions.
+
+### Step 2: Inspect the Actual Code
+
+Inspect the relevant existing source files.
+
+Do not rely on documentation alone.
+
+The documentation and actual implementation must agree.
+
+### Step 3: Plan the Changes
+
+Before implementing:
+
+- Explain what needs to change.
+- Identify affected files.
+- Identify possible dependencies.
+- Identify possible compatibility issues.
+- Explain whether database or architecture changes are necessary.
+
+For larger changes, provide a concise implementation plan.
+
+### Step 4: Implement
+
+Modify the existing implementation appropriately.
+
+Do not unnecessarily rewrite working modules.
+
+Do not duplicate existing functionality.
+
+Do not break unrelated modules.
+
+Follow existing naming conventions and architecture.
+
+### Step 5: Test
+
+After implementation:
+
+- Run relevant tests.
+- Check for syntax errors.
+- Check imports.
+- Verify application startup.
+- Verify affected functionality.
+- Check for regressions.
+- Fix problems before declaring completion.
+
+If something cannot be tested, clearly state that.
+
+### Step 6: Update Documentation
+
+After implementation and testing, update the existing `PROJECT_DOCUMENTATION.md`.
+
+Update:
+
+- Current project state.
+- Feature implementation status.
+- Project structure.
+- Technical architecture, if changed.
+- Database schema, if changed.
+- Testing results.
+- Issues and solutions.
+- Development history.
+- Next steps.
+
+Do not create a second project memory file.
+
+Do not replace the entire documentation with a short summary.
+
+Preserve important historical information.
+
+### Step 7: Final Summary
+
+Tell me:
+
+1. What changed.
+2. Which files were affected.
+3. What works now.
+4. What tests were performed.
+5. What remains incomplete.
+6. Whether `PROJECT_DOCUMENTATION.md` was updated.
+7. Whether I should push the changes to GitHub.
+
+### Documentation Accuracy Rules
+
+- Never document an unimplemented feature as implemented.
+- Never document an untested feature as tested.
+- Never invent test results.
+- Never delete historical decisions just to shorten the document.
+- Never overwrite important project history.
+- Keep the current project state accurate.
+- Use actual dates for development history.
+- Do not store credentials, passwords, API keys, or other secrets in documentation.
+- If a task makes no code changes, do not falsely record implementation work.
+
+**This documentation workflow is mandatory for every future development request, not just the initial project setup.**
+
+---
+
+# 15. VERY IMPORTANT: GitHub Reminder After Every Phase
+
+I want to maintain this project on GitHub throughout development, not just upload it at the end.
+
+Therefore, GitHub progress reminders are mandatory.
+
+### Rule 1: Define Development Phases
+
+Divide the project into clear development phases.
+
+At the beginning, create a phase roadmap.
+
+Every phase must have:
+
+- Phase number.
+- Phase name.
+- Objectives.
+- Expected implementation.
+- Completion criteria.
+- Testing requirements.
+
+### Rule 2: Remind Me After Every Completed Phase
+
+Whenever a development phase is completed and tested, you must explicitly remind me to push the changes to GitHub.
+
+Do not wait until the entire project is finished.
+
+This reminder must appear in your final response after every completed phase.
+
+### Rule 3: Provide Git Commands
+
+Provide suitable commands for the completed phase.
+
+For example:
+
+```powershell
+git status
+git add .
+git commit -m "Complete Phase 1: Project Setup"
+git push origin main
+```
+
+Use an appropriate commit message describing the actual completed work.
+
+If the branch is not `main`, use the correct branch.
+
+If the GitHub repository has not been configured, guide me through the setup instead of assuming it exists.
+
+### Rule 4: Wait for My Confirmation
+
+Do not assume that I have pushed the changes.
+
+Ask me to confirm once I have successfully pushed them.
+
+Only mark a milestone as pushed after I confirm it or you have actually verified the result through an authorized Git operation.
+
+### Rule 5: Documentation
+
+Update the GitHub progress section in `PROJECT_DOCUMENTATION.md` with the milestone status.
+
+Distinguish clearly between:
+
+- Phase completed locally.
+- Git commit created.
+- GitHub push confirmed.
+
+### Rule 6: Significant Changes
+
+For major changes outside a planned phase, recommend a separate commit when appropriate.
+
+Do not remind me after every tiny code edit. The primary reminder should happen after each completed phase or substantial milestone.
+
+**Do not silently skip the GitHub reminder. It is a mandatory part of the development workflow.**
+
+Do not push, publish, overwrite, or delete repository content without my explicit authorization.
+
+---
+
+# 16. Development Roadmap
+
+Develop the project in the following phases.
+
+## Phase 1: Project Foundation and Desktop UI
+
+Objectives:
+
+- Set up the Python project.
+- Create the project structure.
+- Configure virtual environment.
+- Install initial dependencies.
+- Create the PySide6 application.
+- Create the main window.
+- Implement sidebar navigation.
+- Implement light and dark themes.
+- Create basic dashboard layout.
+- Implement application logging.
+- Create initial documentation.
+- Initialize Git repository if requested or appropriate.
+
+Completion criteria:
+
+- Application launches successfully.
+- Navigation works.
+- Themes work.
+- Basic UI is stable.
+- Documentation is created and updated.
+
+## Phase 2: Network Interface Detection and Live Capture
+
+Objectives:
+
+- Install and configure Npcap.
+- Detect network interfaces.
+- Display available adapters.
+- Select an interface.
+- Implement live packet capture using Scapy.
+- Start and stop capture.
+- Process packets in background workers.
+- Display actual captured packets in a table.
+- Handle capture permissions and errors.
+- Implement safe shutdown.
+
+Completion criteria:
+
+- Real packets can be captured.
+- Packet information is displayed correctly.
+- GUI remains responsive.
+- Capture can be stopped safely.
+- Capture errors are handled.
+
+## Phase 3: Packet Parsing and Protocol Detection
+
+Objectives:
+
+- Implement reusable packet parser.
+- Decode Ethernet, IP, TCP, UDP, ICMP, DNS and other supported protocols.
+- Extract packet headers.
+- Implement protocol classification.
+- Distinguish verified and inferred protocols.
+- Display packet details.
+- Implement hexadecimal and ASCII views.
+
+Completion criteria:
+
+- Packet details are accurate.
+- Supported protocols are correctly identified.
+- Unknown and unsupported packets are handled safely.
+- Packet inspection works with real captures.
+
+## Phase 4: Traffic Analytics and Statistics
+
+Objectives:
+
+- Implement packet counters.
+- Calculate bytes transferred.
+- Calculate traffic rates.
+- Generate protocol statistics.
+- Identify top endpoints.
+- Implement charts.
+- Implement time-based traffic analysis.
+- Handle empty states.
+
+Completion criteria:
+
+- All statistics originate from real packet data.
+- Charts update correctly.
+- No fabricated statistics are displayed.
+- UI remains responsive.
+
+## Phase 5: IP and Connection Analysis
+
+Objectives:
+
+- Implement endpoint analysis.
+- Track observed TCP flows.
+- Analyze source and destination IPs.
+- Calculate packet and byte counts.
+- Display observed ports and timestamps.
+- Implement endpoint filtering.
+
+Completion criteria:
+
+- Communication information is based on captured packets.
+- Inferred connection information is clearly labelled.
+- Incorrect connection assumptions are avoided.
+
+## Phase 6: Packet Filtering and Search
+
+Objectives:
+
+- Implement packet filters.
+- Filter by IP addresses.
+- Filter by ports.
+- Filter by protocol.
+- Filter by packet size.
+- Implement search.
+- Support documented filter expressions.
+
+Completion criteria:
+
+- Filters return correct results.
+- Combined filters work.
+- Original capture data remains unchanged.
+- Unsupported filter syntax produces a useful error.
+
+## Phase 7: PCAP and Offline Analysis
+
+Objectives:
+
+- Save live captures.
+- Support PCAP.
+- Support PCAPNG where verified.
+- Open existing PCAP files.
+- Open existing PCAPNG files.
+- Reuse the same packet processing engine.
+- Implement offline packet inspection.
+- Implement offline statistics.
+
+Completion criteria:
+
+- Files can be saved and reopened.
+- Original packet data is preserved to the extent supported by the format and capture process.
+- Offline analysis works correctly.
+- Large files are handled responsibly.
+
+## Phase 8: Reports and Export
+
+Objectives:
+
+- Implement CSV export.
+- Implement analysis summaries.
+- Implement PDF reporting if practical.
+- Include traffic statistics.
+- Include protocol distribution.
+- Include top endpoints.
+- Include relevant charts.
+- Implement report file management.
+
+Completion criteria:
+
+- Reports contain correct information.
+- Exports are readable.
+- Errors are handled properly.
+
+## Phase 9: User Manual and Final UI Improvements
+
+Objectives:
+
+- Complete the built-in user manual.
+- Improve navigation.
+- Improve layouts.
+- Improve empty states.
+- Improve error messages.
+- Improve tooltips.
+- Review light and dark themes.
+- Verify all buttons and controls.
+
+Completion criteria:
+
+- All implemented modules are documented.
+- No important navigation is broken.
+- No fake or unfinished functionality is presented as complete.
+
+## Phase 10: Testing, Optimization and Windows Packaging
+
+Objectives:
+
+- Run automated tests.
+- Perform live network testing.
+- Test different protocols.
+- Test known PCAP/PCAPNG files.
+- Test malformed and truncated packets.
+- Test large captures.
+- Compare selected packet details with Wireshark.
+- Fix bugs.
+- Optimize resource usage.
+- Build Windows executable using PyInstaller.
+- Test the executable on Windows 11.
+- Complete README and project documentation.
+
+Completion criteria:
+
+- Application starts correctly from the executable.
+- Required dependencies and Npcap requirements are documented.
+- Core functionality is tested.
+- Known limitations are documented.
+- Final project documentation is complete.
+
+After each phase, update the project documentation and remind me to push the milestone to GitHub.
+
+---
+
+# 17. Testing and Validation
+
+Testing is essential because this is a networking project.
+
+Do not consider a module complete just because the code runs.
+
+Test with actual traffic, including:
+
+- DNS queries.
+- TCP traffic.
+- UDP traffic.
+- HTTPS/TLS connections.
+- HTTP traffic to a permitted test server.
+- ICMP traffic where permitted.
+- DHCP traffic where observable.
+- Different packet sizes.
+- Different network interfaces.
+
+For offline analysis, test:
+
+- Valid PCAP files.
+- Valid PCAPNG files.
+- Empty captures.
+- Malformed packets.
+- Truncated packets.
+- Large capture files.
+- Unsupported protocol packets.
+
+Where practical, compare packet information against Wireshark.
+
+Compare:
+
+- Packet count.
+- Timestamps.
+- Packet lengths.
+- Source and destination addresses.
+- Protocol identification.
+- TCP flags.
+- Extracted packet information.
+
+Explain any differences caused by capture filters, packet loss, network adapter offloading, or capture-point limitations.
+
+Create automated tests for reusable parsing, filtering, analytics, and other logic wherever practical.
+
+---
+
+# 18. Performance and Reliability Requirements
+
+The application must remain responsive during live packet capture.
+
+Implement:
+
+- Background capture workers.
+- Thread-safe communication between workers and UI.
+- Bounded packet queues.
+- Controlled table updates.
+- Efficient packet processing.
+- Resource cleanup.
+- Safe thread termination.
+- Database transaction handling.
+- Error logging.
+- Graceful shutdown.
+- Handling for capture interruptions.
+
+Do not store unlimited packet objects in memory.
+
+For long captures, use appropriate storage and buffering strategies.
+
+Do not allow the application to crash simply because a packet is malformed or an interface becomes unavailable.
+
+---
+
+# 19. Windows Application Packaging
+
+The final project should be distributable as a Windows desktop application.
+
+Target executable name:
+
+**NetworkTrafficAnalyzer.exe**
+
+Use PyInstaller.
+
+Provide:
+
+- Build instructions.
+- Required dependency information.
+- Npcap installation instructions.
+- Capture permission instructions.
+- Executable testing.
+- Troubleshooting documentation.
+
+Do not assume packaging is successful until the generated executable has actually been tested.
+
+---
+
+# 20. Development Rules for Antigravity
+
+Follow these rules throughout the project:
+
+1. Work in small, logical steps.
+2. Do not implement all modules at once.
+3. Do not generate unnecessary code.
+4. Inspect existing code before editing.
+5. Reuse existing working components.
+6. Maintain modular architecture.
+7. Avoid duplicate functions.
+8. Do not introduce unnecessary dependencies.
+9. Follow Python coding standards.
+10. Use meaningful variable and function names.
+11. Add comments where technical logic needs explanation.
+12. Handle errors properly.
+13. Test every important implementation.
+14. Never claim success without verification.
+15. Never create fake live network data.
+16. Never remove existing functionality without discussing it.
+17. Never silently change the agreed project scope.
+18. Keep `PROJECT_DOCUMENTATION.md` updated.
+19. Read `PROJECT_DOCUMENTATION.md` before every future modification.
+20. Remind me to push to GitHub after every completed development phase.
+21. Do not mark a GitHub push successful without confirmation.
+22. Explain important technical decisions in understandable language.
+23. If a requirement is technically impossible or unreliable, explain why and suggest a realistic alternative.
+24. Prioritize correctness, reliability, and maintainability over visual effects or unnecessary features.
+
+---
+
+# 21. How I Want You to Work With Me
+
+I am an MCA student with an interest in Linux administration and networking.
+
+I want to learn while developing this project.
+
+Therefore:
+
+- Explain important networking concepts when implementing them.
+- Explain how packet capture works.
+- Explain how protocol decoding works.
+- Explain why particular libraries are used.
+- Explain how the application architecture works.
+- Explain important code sections.
+- Explain how to test each module.
+- Give me practical commands when needed.
+- Tell me when administrator permissions are required.
+- Explain errors and their solutions.
+- Do not assume I already understand advanced networking concepts.
+
+However, do not turn every response into a long theoretical explanation. Keep explanations relevant to the task.
+
+I want to understand and be able to demonstrate the project independently during my MCA final-year evaluation.
+
+---
+
+# 22. INITIAL TASK — START THE PROJECT
+
+Before writing the main application code, perform the following tasks.
+
+### Task 1: Understand the Requirements
+
+Review this complete prompt and identify the functional requirements, technical requirements, excluded features, and constraints.
+
+### Task 2: Create the Project Roadmap
+
+Prepare the development phase plan with objectives and completion criteria.
+
+### Task 3: Inspect the Development Environment
+
+Check:
+
+- Python installation.
+- Python version.
+- Git installation.
+- Existing project directory, if any.
+- Relevant dependencies.
+- Windows environment.
+
+Do not modify unrelated files.
+
+### Task 4: Create the Project Structure
+
+Create the initial project folders and essential files.
+
+### Task 5: Create PROJECT_DOCUMENTATION.md
+
+Create the central project memory file.
+
+Record:
+
+- Project overview.
+- Objectives.
+- Scope.
+- Technology stack.
+- Architecture plan.
+- Feature list.
+- Development roadmap.
+- Initial project status.
+- Excluded features.
+- Documentation maintenance rules.
+- GitHub milestone workflow.
+
+### Task 6: Set Up the Desktop Application
+
+Create the initial PySide6 application with:
+
+- Main window.
+- Sidebar.
+- Navigation.
+- Dashboard.
+- Light and dark themes.
+- Basic settings.
+- Logging.
+
+Do not implement all seven modules immediately.
+
+### Task 7: Verify the Foundation
+
+Run the application.
+
+Verify that it starts correctly and that navigation and themes work.
+
+Fix any problems before proceeding.
+
+### Task 8: Update Documentation
+
+Update `PROJECT_DOCUMENTATION.md` with the actual files created, implementation details, and test results.
+
+### Task 9: Present the Result
+
+Show me:
+
+- Project folder structure.
+- Technologies configured.
+- Files created.
+- What currently works.
+- What remains pending.
+- How to run the application.
+- The next development phase.
+
+Remind me to push the initial foundation to GitHub when the phase is complete.
+
+**Do not automatically start every remaining phase. Complete the initial foundation, explain the result, and let me proceed phase by phase.**
+
+---
+
+# FINAL INSTRUCTION
+
+Treat this as a real software engineering project, not a one-time code-generation task.
+
+The most important long-term requirement is continuity.
+
+Every time I return with a new instruction, you must:
+
+1. Read `PROJECT_DOCUMENTATION.md`.
+2. Inspect the actual implementation.
+3. Understand the current project state.
+4. Make the requested changes without unnecessarily breaking existing functionality.
+5. Test the changes.
+6. Update the same `PROJECT_DOCUMENTATION.md`.
+7. Summarize the work.
+8. Remind me to push completed milestones to GitHub when appropriate.
+
+The project documentation must evolve alongside the source code from the first day until final submission.
+
+Build a technically accurate, fully functional, well-documented, and presentable Network Traffic Analyzer and Protocol Detection System.
