@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
+
+from engine.protocol_detector import detect_protocol
 
 # Human-readable TCP flag mapping in standard bit order
 _TCP_FLAG_NAMES: tuple[tuple[str, str], ...] = (
@@ -36,6 +38,13 @@ class PacketRecord:
     direction: str
     interface_name: str
     raw_bytes: bytes
+    protocol_confidence: str = "Verified"
+    inferred_protocol: str = ""
+    protocol_stack: tuple[str, ...] = field(default_factory=tuple)
+    detection_reason: str = ""
+    is_encrypted: bool = False
+    is_truncated: bool = False
+    link_layer: str = "Ether"
 
 
 def format_tcp_flags(flags_obj: Any) -> str:
@@ -140,6 +149,19 @@ def extract_basic_packet_record(
     ):
         protocol = "ICMPv6"
 
+    if packet.haslayer("Ether"):
+        link_layer = "Ether"
+    elif packet.haslayer("Loopback"):
+        link_layer = "Loopback"
+    elif packet.haslayer("IP"):
+        link_layer = "IP"
+    elif packet.haslayer("IPv6"):
+        link_layer = "IPv6"
+    else:
+        link_layer = "Raw"
+
+    detection = detect_protocol(packet)
+    protocol = detection.display_protocol
     direction = determine_direction(src_ip, dst_ip, local_ips) if src_ip or dst_ip else "Unknown"
 
     return PacketRecord(
@@ -156,4 +178,11 @@ def extract_basic_packet_record(
         direction=direction,
         interface_name=interface_name,
         raw_bytes=raw_bytes,
+        protocol_confidence=detection.confidence,
+        inferred_protocol=detection.inferred_app_protocol or "",
+        protocol_stack=detection.protocol_stack,
+        detection_reason=detection.reason,
+        is_encrypted=detection.is_encrypted,
+        is_truncated=detection.is_truncated,
+        link_layer=link_layer,
     )

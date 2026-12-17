@@ -39,7 +39,7 @@ NAV_ITEMS: tuple[NavItem, ...] = (
         title="Packet Explorer",
         subtitle="Inspect packet headers, payloads, hex, and ASCII views",
         phase=3,
-        implemented=False,
+        implemented=True,
         planned_summary="Expandable protocol layer tree, Ethernet/IP/TCP/UDP/DNS fields, and hex/ASCII inspector.",
     ),
     NavItem(
@@ -47,7 +47,7 @@ NAV_ITEMS: tuple[NavItem, ...] = (
         title="Protocol Analysis",
         subtitle="Classify verified vs. inferred protocols and distributions",
         phase=3,
-        implemented=False,
+        implemented=True,
         planned_summary="Deep protocol decoding, verified/inferred/unknown classification, and byte/packet breakdowns.",
     ),
     NavItem(

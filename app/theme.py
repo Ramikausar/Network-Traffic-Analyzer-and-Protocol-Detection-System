@@ -186,6 +186,16 @@ def build_stylesheet(palette: ThemePalette) -> str:
         font-weight: 500;
     }}
 
+    QLabel#WarningBanner {{
+        background-color: rgba(245, 158, 11, 0.12);
+        color: {p.warning};
+        border: 1px solid {p.warning};
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 12px;
+        font-weight: 500;
+    }}
+
     QLabel#InfoChip {{
         background-color: {p.surface_alt_bg};
         color: {p.text_secondary};
@@ -283,7 +293,7 @@ def build_stylesheet(palette: ThemePalette) -> str:
         color: {p.text_muted};
     }}
 
-    QTableView {{
+    QTableView, QTableWidget, QTreeWidget {{
         background-color: {p.surface_bg};
         alternate-background-color: {p.surface_alt_bg};
         color: {p.text_primary};
@@ -292,6 +302,36 @@ def build_stylesheet(palette: ThemePalette) -> str:
         selection-background-color: {p.nav_active_bg};
         selection-color: {p.text_primary};
         gridline-color: {p.border};
+    }}
+
+    QPlainTextEdit {{
+        background-color: {p.surface_alt_bg};
+        color: {p.text_primary};
+        border: 1px solid {p.border};
+        border-radius: 6px;
+        padding: 8px;
+    }}
+
+    QTabWidget::pane {{
+        border: 1px solid {p.border};
+        border-radius: 6px;
+        background-color: {p.surface_bg};
+    }}
+
+    QTabBar::tab {{
+        background-color: {p.surface_alt_bg};
+        color: {p.text_secondary};
+        border: 1px solid {p.border};
+        padding: 6px 12px;
+        margin-right: 4px;
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+    }}
+
+    QTabBar::tab:selected {{
+        background-color: {p.surface_bg};
+        color: {p.accent};
+        font-weight: 600;
     }}
 
     QHeaderView::section {{

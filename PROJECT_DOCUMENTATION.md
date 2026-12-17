@@ -16,7 +16,7 @@
   1. **Live Network Analysis** — real-time packet capture from a selected local adapter.
   2. **Offline PCAP Analysis** — opening and inspecting saved `.pcap` / `.pcapng` files through the same decoding and analytics engine.
 - **Target Users:** Students, networking learners, and system administrators inspecting local host traffic for educational and diagnostic purposes.
-- **Current Development Stage:** **Phase 2 Completed Locally** (Network Interface Detection & Live Capture). Phase 1 was also completed locally (GitHub push not yet confirmed). Phases 3–10 remain pending.
+- **Current Development Stage:** **Phase 3 Completed Locally** (Packet Parsing and Protocol Detection). Phases 1–2 were also completed locally (GitHub push not yet confirmed). Phases 4–10 remain pending.
 
 ---
 
@@ -83,20 +83,22 @@ Do **not** implement unless requirements are explicitly changed:
 3. **Layer 3 — Capture & Network Layer (`engine/` — Phases 2–3):** Interface detection and packet capture/decoding via Scapy + Npcap.
 4. **Layer 4 — Storage Layer (`database/`, `captures/`, `reports/`):** SQLite (`data/analyzer.db`) for settings and session/report metadata; original raw packets stored in PCAP/PCAPNG files under `captures/`.
 
-### 4.2 Phase 2 Data Flow (Current)
+### 4.2 Phase 3 Data Flow (Current)
 ```text
 main.py
   ├── setup_logging(logs/)
   ├── DatabaseManager(data/analyzer.db) -> initializes app_settings table
   ├── SettingsManager(db, base_dir)     -> loads AppSettings & creates captures/, reports/
   └── MainWindow(settings_manager, db_path)
-        ├── Layer 3: InterfaceManager (Scapy conf.ifaces + Npcap readiness check)
-        ├── Layer 2: CaptureEngine (AsyncSniffer worker -> extract_basic_packet_record -> Queue(maxsize=10000))
+        ├── Layer 3: InterfaceManager + CaptureEngine (AsyncSniffer -> detect_protocol -> PacketRecord)
+        ├── Layer 2: protocol_detector (Verified/Inferred/Unknown/Not Decoded) + packet_parser (layers + hex/ASCII)
         ├── QStackedWidget:
         │     ├── DashboardView (live-synced CaptureStats or genuine zero/empty state)
-        │     ├── LiveCaptureView (adapter picker, Start/Stop/Pause/Clear, QTimer drain -> PacketTableModel)
+        │     ├── LiveCaptureView (adapter picker, Start/Stop/Pause/Clear, shared PacketTableModel)
+        │     ├── PacketExplorerView (3-pane table, expandable layer tree, Hex+ASCII/Hex/ASCII tabs)
+        │     ├── ProtocolAnalysisView (Verified protocol distribution vs. Inferred port hints)
         │     ├── SettingsView  (persisted settings -> live refresh & memory cap updates)
-        │     └── ModulePlaceholderView (honest "Scheduled for Phase X" screens for Phases 3–9)
+        │     └── ModulePlaceholderView (honest "Scheduled for Phase X" screens for Phases 4–9)
         └── closeEvent -> LiveCaptureView.shutdown() -> CaptureEngine.stop()
 ```
 
@@ -126,7 +128,9 @@ Network Traffic Analyzer and Protocol Detection System/
 │   ├── capture_engine.py                # Thread-safe AsyncSniffer orchestration, Queue(10000), CaptureStats
 │   ├── formatters.py                    # Shared byte-size and throughput formatting helpers
 │   ├── interface_manager.py             # Scapy/Npcap readiness check, adapter classification & IP extraction
-│   └── packet_record.py                 # Immutable PacketRecord + basic L2-L4 extraction & direction logic
+│   ├── packet_parser.py                 # Reusable L2-L7 layer dissection, SNI/DNS/HTTP/DHCP, hex/ASCII dumps
+│   ├── packet_record.py                 # Immutable PacketRecord + link-layer-aware extraction & direction
+│   └── protocol_detector.py             # Verified/Inferred/Unknown/Not Decoded detection + analyze_protocols
 ├── ui/
 │   ├── __init__.py
 │   ├── capture/
@@ -139,12 +143,19 @@ Network Traffic Analyzer and Protocol Detection System/
 │   ├── dashboard/
 │   │   ├── __init__.py
 │   │   └── dashboard_view.py            # Live-synced session overview + genuine empty state + readiness
+│   ├── packets/
+│   │   ├── __init__.py
+│   │   └── packet_explorer_view.py      # 3-pane Packet Explorer (table, protocol tree, Hex/ASCII tabs)
+│   ├── protocols/
+│   │   ├── __init__.py
+│   │   └── protocol_analysis_view.py    # Verified protocol distribution vs. Inferred port hints view
 │   └── settings/
 │       ├── __init__.py
 │       └── settings_view.py             # Theme, buffer/refresh, and directory configuration UI
 ├── tests/
 │   ├── test_phase1_foundation.py        # Automated unit + offscreen Qt tests for Phase 1
-│   └── test_phase2_capture.py           # Automated unit + offscreen Qt tests for Phase 2
+│   ├── test_phase2_capture.py           # Automated unit + offscreen Qt tests for Phase 2
+│   └── test_phase3_protocols_and_inspection.py # Automated tests for Phase 3 decoding & UI
 ├── captures/                            # Created at runtime for PCAP/PCAPNG captures
 ├── reports/                             # Created at runtime for CSV/PDF exports
 ├── data/                                # Created at runtime for SQLite database (gitignored)
@@ -160,8 +171,8 @@ Network Traffic Analyzer and Protocol Detection System/
 | Project Foundation & Desktop UI Shell | Phase 1 | Tested | MainWindow, 10-item sidebar, Light/Dark themes, logging, SQLite settings |
 | Interface Detection | Phase 2 | Tested | `InterfaceManager` enumerates 12 Windows NPF adapters with IPv4/IPv6 & readiness checks |
 | Live Capture | Phase 2 | Tested | `CaptureEngine`, bounded queue, `PacketTableModel`, `LiveCaptureView`, Pause/Resume, Dashboard sync |
-| Protocol Detection | Phase 3 | Pending | Verified vs. Inferred vs. Unknown vs. Not Decoded |
-| Packet Inspection | Phase 3 | Pending | Layer tree + Hex/ASCII payload inspector |
+| Protocol Detection | Phase 3 | Tested | `protocol_detector.py` + `ProtocolAnalysisView`: Verified, Inferred (port hints), Unknown, Not Decoded |
+| Packet Inspection | Phase 3 | Tested | `packet_parser.py` + `PacketExplorerView`: expandable layer tree, TLS/SSH notice, Hex & ASCII tabs |
 | Traffic Analytics | Phase 4 | Pending | PyQtGraph charts + Pandas metrics from real packets |
 | IP & Connection Analysis | Phase 5 | Pending | Observed endpoints, ports, and inferred flows |
 | Filtering & Search | Phase 6 | Pending | Documented filter expressions + non-destructive filtering |
@@ -193,7 +204,7 @@ Stores user-configurable application settings as JSON-encoded values keyed by se
 
 - **Phase 1: Project Foundation and Desktop UI** *(Completed Locally)* — Repo setup, venv, PySide6 shell, 10-route sidebar, Light/Dark themes, SQLite settings, empty-state dashboard, logging, initial tests, `PROJECT_DOCUMENTATION.md`.
 - **Phase 2: Network Interface Detection and Live Capture** *(Completed Locally)* — Installed `scapy 2.8.0`, implemented `InterfaceManager`, `PacketRecord`, `CaptureEngine`, `PacketTableModel`, `LiveCaptureView`, live Dashboard & Header synchronization, permission/error handling, and safe shutdown.
-- **Phase 3: Packet Parsing and Protocol Detection** — Reusable parser & protocol classifier (Ethernet, IPv4/IPv6, ARP, ICMP/ICMPv6, TCP, UDP, DNS, DHCP, HTTP, TLS, SSH, FTP, NTP), Verified/Inferred/Unknown/Not Decoded tags, Packet Explorer layer tree + Hex/ASCII view.
+- **Phase 3: Packet Parsing and Protocol Detection** *(Completed Locally)* — Reusable `protocol_detector.py` and `packet_parser.py`, Verified vs. Inferred vs. Unknown vs. Not Decoded classification, `PacketExplorerView` (layer tree + Hex/ASCII), and `ProtocolAnalysisView`.
 - **Phase 4: Traffic Analytics and Statistics** — Real-data packet/byte/PPS/throughput counters, Pandas summaries, PyQtGraph charts (protocol share, traffic over time, top IPs, TCP vs. UDP, packet size histogram).
 - **Phase 5: IP and Connection Analysis** — Endpoint table, observed TCP/UDP flows, timestamps, packet/byte totals, endpoint filtering, explicit "observed/inferred" state labels.
 - **Phase 6: Packet Filtering and Search** — Non-destructive filter engine (IP, protocol, port, size, search, combined expressions, clear error reporting on unsupported syntax).
@@ -210,6 +221,7 @@ Stores user-configurable application settings as JSON-encoded values keyed by se
 |---|---|---|---|---|
 | 2026-12-17 | Phase 1 | Initial Setup & Desktop Shell | Inspected environment (Python 3.14.6, Git 2.55.0, Npcap detected). Initialized Git (`main`), created `.venv` (`--system-site-packages`), `.gitignore`, `requirements.txt`, `README.md`, `main.py`, `app/` (`__init__.py`, `logger.py`, `theme.py`, `navigation.py`, `settings.py`, `main_window.py`), `database/` (`__init__.py`, `db.py`), `ui/` (`dashboard_view.py`, `settings_view.py`, `module_placeholder.py`), `tests/test_phase1_foundation.py`, and `PROJECT_DOCUMENTATION.md`. | `pytest -v`: 5 passed in 0.78s. Live `MainWindow` startup/close smoke test exited with code 0. |
 | 2026-12-17 | Phase 2 | Interface Detection & Live Capture | Installed `scapy 2.8.0` into `.venv`. Added `engine/` (`interface_manager.py`, `packet_record.py`, `capture_engine.py`, `formatters.py`) and `ui/capture/` (`packet_table_model.py`, `live_capture_view.py`). Updated `app/theme.py`, `app/navigation.py`, `app/main_window.py`, `app/__init__.py`, `ui/dashboard/dashboard_view.py`, `README.md`, and `tests/test_phase2_capture.py`. Fixed `Scapy iface.ips` `defaultdict` extraction so IPv4+IPv6 addresses populate cleanly without bogus key entries. | `pytest -v`: 13 passed in 10.63s. Live `Wi-Fi` capture test captured 43 packets (11,651 B: 22 Incoming, 21 Outgoing). GUI `live_capture` navigation/shutdown smoke test exited with code 0. |
+| 2026-12-17 | Phase 3 | Packet Parsing & Protocol Detection | Added `engine/protocol_detector.py`, `engine/packet_parser.py`, `ui/packets/packet_explorer_view.py`, `ui/protocols/protocol_analysis_view.py`, and `tests/test_phase3_protocols_and_inspection.py`. Updated `engine/packet_record.py` (added confidence, hint, stack, link_layer), `ui/capture/live_capture_view.py` (double-click to inspect), `app/main_window.py`, `app/navigation.py`, `app/theme.py`, `app/__init__.py`, and `README.md`. Fixed Scapy 2.8 DNS `PacketListField` deprecation and Qt6 alignment deprecation so tests run with zero warnings. | `pytest -v`: 19 passed (0 warnings). Live `Wi-Fi` GUI end-to-end test captured 3 packets, inspected 5 tree layers + hex dump in `PacketExplorerView`, and rendered `ProtocolAnalysisView`. |
 
 ---
 
@@ -242,6 +254,18 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (13 total tests pass
 - `CaptureEngine` captured 43 real packets (`11,651 B`) over 2.0s on `Wi-Fi` (`MediaTek Wi-Fi 6 MT7920 Wireless LAN Card`), accurately classifying `22 Incoming` (`6,219 B`) and `21 Outgoing` (`5,432 B`) IPv6 TCP packets with `0` queue drops and clean thread shutdown.
 - GUI startup + `navigate_to('live_capture')` + `close()` smoke test exited with code 0.
 
+### Phase 3 Automated Tests (`tests/test_phase3_protocols_and_inspection.py`)
+Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (19 total tests passed, 0 warnings):
+- `test_port_443_alone_not_verified_as_https` — **PASSED** (verifies TCP SYN and opaque payload on port 443 remain `TCP`, with `HTTPS/TLS` only as an `Inferred` port hint)
+- `test_verified_tls_handshake_and_sni_inspection` — **PASSED** (verifies TLS ClientHello header detection, SNI extraction, and encryption notice)
+- `test_verified_dns_http_ssh_ftp_dhcp_ntp_icmpv6_arp` — **PASSED**
+- `test_truncated_and_unknown_packets_handled_safely` — **PASSED** (verifies truncated IPv4, unknown EtherType, and raw bytes do not crash)
+- `test_hex_dump_formatting` — **PASSED**
+- `test_analyze_protocols_and_views` — **PASSED** (verifies `analyze_protocols()`, `PacketExplorerView`, and `ProtocolAnalysisView` widgets)
+
+### Phase 3 Live Capture & Inspection Verification
+- Live `Wi-Fi` GUI test captured real packets, opened `PacketExplorerView` (`5` protocol tree layers + formatted hex dump), and updated `ProtocolAnalysisView` summary cards (`total = verified + inferred + unknown/not_decoded`) cleanly with exit code 0.
+
 ---
 
 ## 11. Issues and Troubleshooting
@@ -251,6 +275,7 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (13 total tests pass
 3. **`main.py` base directory resolution bug caught during Phase 1:** Initial draft used `Path(__file__).resolve().parent.parent` instead of `.parent`; corrected to `Path(__file__).resolve().parent` before testing.
 4. **Scapy `iface.ips` `defaultdict` structure caught during Phase 2 live test:** In Scapy 2.8.0 on Windows, `iface.ips` is a `defaultdict(list, {4: [...], 6: [...]})` rather than a flat list. Iterating over it directly produced bogus `4`/`6` strings and dropped IPv6 addresses (causing IPv6 traffic direction to show `Unknown`). Fixed via `_extract_ip_list()` in `engine/interface_manager.py` and verified with unit + live `Wi-Fi` capture tests.
 5. **Loopback capture permissions on Npcap:** On this Windows 11 host, capturing `\Device\NPF_Loopback` inside restricted/non-admin contexts can fail with Npcap's *"Admin-only Mode"* error, whereas `Wi-Fi` (`\Device\NPF_{...}`) captured cleanly in standard user context. `CaptureEngine` catches this safely and surfaces actionable permission guidance.
+6. **Scapy 2.8.0 DNS `PacketListField` & PySide6 Alignment Deprecations Resolved:** Accessed `dns.qd` / `dns.an` as `list` items rather than `.payload` attributes and passed `Qt.AlignmentFlag` directly to `QTableWidgetItem.setTextAlignment()`, eliminating all 39 deprecation warnings observed during initial Phase 3 testing.
 
 ---
 
@@ -261,15 +286,17 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (13 total tests pass
 3. **Header + Settings Synchronization:** Toggling Light/Dark theme from either the top header button or `SettingsView` updates SQLite immediately and synchronizes both controls.
 4. **Virtualized `QAbstractTableModel` + Bounded `Queue(10000)`:** Used `PacketTableModel` (`QAbstractTableModel`) instead of `QTableWidget` and bounded both the background capture queue (`10,000` items) and retained UI rows (`settings.max_in_memory_packets`, default `50,000`) plus paused-display buffer (`deque(maxlen=...)`) so high-traffic captures do not freeze the GUI or exhaust memory.
 5. **Conservative Phase 2 Protocol & Direction Accuracy:** In Phase 2, packets are labeled strictly by decoded network/transport layers (`TCP`, `UDP`, `ICMP`, `ICMPv6`, `ARP`, `IPv4`, `IPv6`, `Ethernet`) without guessing application protocols from ports, and `Incoming`/`Outgoing` direction is assigned only when source or destination IP matches the selected adapter's actual IPv4/IPv6 addresses.
+6. **Verified vs. Inferred Protocol Separation (Phase 3):** Port-based guesses never promote a packet's `display_protocol` to `HTTPS/TLS`, `HTTP`, `SSH`, etc. Only verified payload/header decoding (`DNS`, `DHCP`, `NTP`, `TLS` record header, `HTTP` start line, `SSH-` banner, `FTP` control commands) marks an application protocol as `Verified`. Port-matched segments without verified payload carry `CONFIDENCE_INFERRED` and populate a separate *Inferred Application Hints* table, keeping `verified + inferred + unknown + not_decoded == total_packets`.
+7. **Link-Layer Aware Re-dissection:** `PacketRecord.link_layer` preserves whether raw bytes start at `Ether`, `Loopback`, `IP`, or `IPv6`, allowing `packet_parser.py` to dissect Ethernet, Windows Loopback, and L3 VPN/Tunnel packets accurately.
 
 ---
 
 ## 13. Current Project State
 
-- **What works:** Everything from Phase 1 plus Scapy 2.8.0 + Npcap capture readiness checks, 12-adapter Windows interface enumeration (IPv4 + IPv6), live packet capture on real hardware (`Wi-Fi` verified), virtualized bounded live packet table, Start/Stop/Pause Display/Clear controls, live PPS/throughput/direction stats, Dashboard & header synchronization, safe worker shutdown, and 13 passing automated tests.
-- **What is incomplete:** Modules 2–7 (`Packet Explorer`, `Protocol Analysis`, `Traffic Analytics`, `IP & Connections`, `PCAP Analysis`, `Reports`), built-in `User Manual`, and PyInstaller `.exe` packaging.
-- **What is broken:** Nothing known in Phases 1–2 scope.
-- **Next step:** Phase 3 — Implement deep packet parsing (`engine/packet_parser.py`), verified vs. inferred protocol classification (`engine/protocol_detector.py`), and the `Packet Explorer` + `Protocol Analysis` views (`ui/packets/`, `ui/protocols/`).
+- **What works:** Everything from Phases 1–2 plus accurate multi-layer protocol detection (`Verified`, `Inferred`, `Unknown`, `Not Decoded`), reusable packet parser (Ethernet, ARP, IPv4, IPv6, ICMP, ICMPv6, TCP, UDP, DNS, DHCP, HTTP, HTTPS/TLS with ClientHello SNI, SSH, FTP, NTP), `PacketExplorerView` (table, expandable layer tree, TLS/SSH encryption notices, truncation warnings, Hex+ASCII/Hex/ASCII tabs), `ProtocolAnalysisView`, double-click packet inspection from `LiveCaptureView`, and 19 passing automated tests with zero warnings.
+- **What is incomplete:** Modules 4–7 (`Traffic Analytics`, `IP & Connections`, `Packet Filtering`, `PCAP Analysis`, `Reports`), built-in `User Manual`, and PyInstaller `.exe` packaging.
+- **What is broken:** Nothing known in Phases 1–3 scope.
+- **Next step:** Phase 4 — Implement `engine/traffic_analyzer.py` and `ui/analytics/traffic_analytics_view.py` with real-data Pandas metrics and PyQtGraph charts (Protocol distribution, Traffic over time, Top source/destination IPs, TCP vs. UDP, Packet size histogram).
 
 ---
 
@@ -293,6 +320,7 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (13 total tests pass
 - **Repository Status:** Local Git repository initialized on branch `main` (`git init -b main`). Remote origin not yet configured/verified.
 - **Milestone Status:**
   - **Phase 1 (Project Foundation and Desktop UI):** **Completed locally** (Git commit & GitHub push not yet confirmed).
-  - **Phase 2 (Network Interface Detection and Live Capture):** **Completed locally** (Git commit & GitHub push pending user execution and confirmation).
-- **Recommended Phase 2 Commit Message:** `Complete Phase 2: Network interface detection, live capture engine, and packet table UI`
+  - **Phase 2 (Network Interface Detection and Live Capture):** **Completed locally** (Git commit & GitHub push not yet confirmed).
+  - **Phase 3 (Packet Parsing and Protocol Detection):** **Completed locally** (Git commit & GitHub push pending user execution and confirmation).
+- **Recommended Phase 3 Commit Message:** `Complete Phase 3: Protocol detection, packet parser, Packet Explorer, and Protocol Analysis UI`
 - **Confirmation Policy:** Do not mark Phase 1 as pushed to GitHub until the user confirms the push or it is verified via Git output.

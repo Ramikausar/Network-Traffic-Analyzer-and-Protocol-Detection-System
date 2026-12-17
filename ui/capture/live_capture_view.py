@@ -37,6 +37,7 @@ class LiveCaptureView(QWidget):
     interface_changed = Signal(str)
     status_changed = Signal(str)
     stats_updated = Signal(object)
+    packet_inspect_requested = Signal(int)
 
     def __init__(
         self,
@@ -192,17 +193,23 @@ class LiveCaptureView(QWidget):
         col_widths = (60, 105, 175, 175, 72, 72, 82, 80, 115, 90)
         for col_idx, width in enumerate(col_widths):
             self._table_view.setColumnWidth(col_idx, width)
+        self._table_view.doubleClicked.connect(lambda idx: self.packet_inspect_requested.emit(idx.row()))
 
         layout.addWidget(self._table_view, 1)
 
         # Honest scope footer note
         scope_note = QLabel(
-            "Note: Standard capture on Windows monitors packets passing through your selected local adapter. "
-            "Protocol labels here show network/transport layers; deep protocol verification is scheduled for Phase 3."
+            "Tip: Double-click any packet row to open it in Packet Explorer. "
+            "Standard capture on Windows monitors packets passing through your selected local adapter."
         )
         scope_note.setObjectName("MutedText")
         scope_note.setWordWrap(True)
         layout.addWidget(scope_note)
+
+    @property
+    def packet_model(self) -> PacketTableModel:
+        """Expose the bounded PacketTableModel for shared inspection and analytics views."""
+        return self._table_model
 
     def apply_settings(self, settings: AppSettings) -> None:
         """Apply updated refresh interval and memory cap from SettingsView."""
