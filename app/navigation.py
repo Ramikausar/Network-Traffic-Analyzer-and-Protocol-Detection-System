@@ -55,8 +55,8 @@ NAV_ITEMS: tuple[NavItem, ...] = (
         title="Traffic Analytics",
         subtitle="Charts and metrics computed strictly from captured packets",
         phase=4,
-        implemented=False,
-        planned_summary="Protocol distribution, throughput over time, top IPs, TCP vs. UDP, and packet size histograms.",
+        implemented=True,
+        planned_summary="Real-data packet/byte/rate metrics, protocol doughnut, traffic-over-time lines, top source/destination IPs, TCP vs. UDP, packet-size histogram, and top conversations.",
     ),
     NavItem(
         key="ip_connections",

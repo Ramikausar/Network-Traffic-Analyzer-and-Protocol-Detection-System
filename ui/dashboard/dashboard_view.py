@@ -135,7 +135,7 @@ class DashboardView(QWidget):
         self._session_summary_label = QLabel(
             "No capture session or PCAP file is currently open.\n\n"
             "• Open Live Capture to select a network interface and inspect real-time traffic.\n"
-            "• Protocol distribution charts and endpoint analytics will appear here as Phases 3–4 are built.\n"
+            "• Open Traffic Analytics for protocol distribution, traffic over time, top IPs, and packet-size charts.\n"
             "• This application never generates simulated packets or placeholder statistics."
         )
         self._session_summary_label.setWordWrap(True)
@@ -244,6 +244,6 @@ class DashboardView(QWidget):
             self._session_summary_label.setText(
                 "No capture session or PCAP file is currently open.\n\n"
                 "• Open Live Capture to select a network interface and inspect real-time traffic.\n"
-                "• Protocol distribution charts and endpoint analytics will appear here as Phases 3–4 are built.\n"
+                "• Open Traffic Analytics for protocol distribution, traffic over time, top IPs, and packet-size charts.\n"
                 "• This application never generates simulated packets or placeholder statistics."
             )
