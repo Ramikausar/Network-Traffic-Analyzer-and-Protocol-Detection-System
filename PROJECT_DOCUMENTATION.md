@@ -16,7 +16,7 @@
   1. **Live Network Analysis** — real-time packet capture from a selected local adapter.
   2. **Offline PCAP Analysis** — opening and inspecting saved `.pcap` / `.pcapng` files through the same decoding and analytics engine.
 - **Target Users:** Students, networking learners, and system administrators inspecting local host traffic for educational and diagnostic purposes.
-- **Current Development Stage:** **Phase 5 Completed Locally** (IP and Connection Analysis). Phases 1–4 were completed earlier; Phases 6–10 remain pending.
+- **Current Development Stage:** **Phase 6 Completed Locally** (Packet Filtering and Search). Phases 1–5 were completed earlier; Phases 7–10 remain pending.
 
 ---
 
@@ -28,7 +28,7 @@
 3. **Packet Inspection (Module 3):** Packet summary, Ethernet/IP/TCP/UDP/DNS header breakdown, expandable protocol tree, payload summary, hexadecimal and ASCII view, explicit handling of encrypted TLS/HTTPS and truncated packets.
 4. **Traffic Statistics & Analytics (Module 4):** Packet/byte totals, min/avg/max packet sizes, PPS, throughput, protocol distribution, top source/destination IPs and endpoints, TCP vs. UDP split, traffic over time, and packet size distribution — 100% computed from real captured/imported packets with genuine empty states.
 5. **IP & Connection Analysis (Module 5):** Endpoint listing, observed ports, TCP/UDP flows, packet/byte counts, first/last seen timestamps, endpoint filtering, with inferred connection state explicitly labelled as observed/inferred — implemented in Phase 5.
-6. **Packet Filtering & Search (Module 6):** Filter by IP, protocol, port, size, and text search; combine filters; show match count; document supported Wireshark-like expressions strictly matching what is implemented and tested; never mutate underlying captured packets.
+6. **Packet Filtering & Search (Module 6):** Filter by exact IPv4/IPv6, decoded protocol, port, packet size, and metadata/ASCII payload text search; combine structured filters with a documented expression subset; show live match counts; report clear validation errors; document supported Wireshark-like syntax strictly matching what is implemented and tested; never mutate underlying captured packets — implemented in Phase 6.
 7. **Reports & PCAP Analysis (Module 7):** Save/open PCAP & PCAPNG (where verified), CSV export, analysis summary, and PDF reporting with charts.
 8. **Built-in User Manual & Settings:** Student-friendly documentation reflecting only actual implemented capabilities, plus Light/Dark themes and local configuration.
 
@@ -83,7 +83,7 @@ Do **not** implement unless requirements are explicitly changed:
 3. **Layer 3 — Capture & Network Layer (`engine/` — Phases 2–3):** Interface detection and packet capture/decoding via Scapy + Npcap.
 4. **Layer 4 — Storage Layer (`database/`, `captures/`, `reports/`):** SQLite (`data/analyzer.db`) for settings and session/report metadata; original raw packets stored in PCAP/PCAPNG files under `captures/`.
 
-### 4.2 Phase 5 Data Flow (Current)
+### 4.2 Phase 6 Data Flow (Current)
 ```text
 main.py
   ├── setup_logging(logs/)
@@ -93,19 +93,22 @@ main.py
         ├── Layer 3: InterfaceManager + CaptureEngine (AsyncSniffer -> detect_protocol -> PacketRecord)
         ├── Layer 2: protocol_detector (Verified/Inferred/Unknown/Not Decoded)
         │            + packet_parser (layers + hex/ASCII)
+        │            + packet_filter (validated non-destructive criteria, AST expression, search)
         │            + traffic_analyzer (Pandas real-data metrics, distributions, time buckets)
         │            + ip_connection_analyzer (valid IP endpoints, ports, observed TCP/UDP flows)
         ├── QStackedWidget:
         │     ├── DashboardView (live-synced CaptureStats or genuine zero/empty state)
         │     ├── LiveCaptureView (adapter picker, Start/Stop/Pause/Clear, shared PacketTableModel)
-        │     ├── PacketExplorerView (3-pane table, expandable layer tree, Hex+ASCII/Hex/ASCII tabs)
+        │     ├── PacketExplorerView (source table + FilteredPacketTableModel snapshot, collapsible
+        │     │                        filter/search panel, Syntax Help, no-match/error states,
+        │     │                        expandable layer tree, Hex+ASCII/Hex/ASCII tabs)
         │     ├── ProtocolAnalysisView (Verified protocol distribution vs. Inferred port hints)
         │     ├── TrafficAnalyticsView (metric cards, protocol doughnut, dual-axis time chart,
         │     │                        top source/dest IP bars, TCP vs UDP, size histogram, conversations)
         │     ├── IpConnectionsView (endpoint/port/byte tables, observed TCP/UDP flows,
         │     │                      Observed/Inferred state labels, endpoint/role/transport filters)
         │     ├── SettingsView  (persisted settings -> live refresh & memory cap updates)
-        │     └── ModulePlaceholderView (honest "Scheduled for Phase X" screens for Phases 6–9)
+        │     └── ModulePlaceholderView (honest "Scheduled for Phase X" screens for Phases 7–9)
         └── closeEvent -> LiveCaptureView.shutdown() -> CaptureEngine.stop()
 ```
 
@@ -136,6 +139,7 @@ Network Traffic Analyzer and Protocol Detection System/
 │   ├── formatters.py                    # Shared byte-size and throughput formatting helpers
 │   ├── interface_manager.py             # Scapy/Npcap readiness check, adapter classification & IP extraction
 │   ├── ip_connection_analyzer.py        # Phase 5: valid IP endpoints, ports, observed TCP/UDP flows & state labels
+│   ├── packet_filter.py                 # Phase 6: validated non-destructive FilterCriteria, PacketFilter AST & search
 │   ├── packet_parser.py                 # Reusable L2-L7 layer dissection, SNI/DNS/HTTP/DHCP, hex/ASCII dumps
 │   ├── packet_record.py                 # Immutable PacketRecord + link-layer-aware extraction & direction
 │   ├── protocol_detector.py             # Verified/Inferred/Unknown/Not Decoded detection + analyze_protocols
@@ -160,7 +164,8 @@ Network Traffic Analyzer and Protocol Detection System/
 │   │   └── dashboard_view.py            # Live-synced session overview + genuine empty state + readiness
 │   ├── packets/
 │   │   ├── __init__.py
-│   │   └── packet_explorer_view.py      # 3-pane Packet Explorer (table, protocol tree, Hex/ASCII tabs)
+│   │   ├── filtered_packet_table_model.py # Phase 6: read-only filtered source-row snapshot model
+│   │   └── packet_explorer_view.py      # 3-pane inspector + collapsible Phase 6 filter/search panel
 │   ├── protocols/
 │   │   ├── __init__.py
 │   │   └── protocol_analysis_view.py    # Verified protocol distribution vs. Inferred port hints view
@@ -172,7 +177,8 @@ Network Traffic Analyzer and Protocol Detection System/
 │   ├── test_phase2_capture.py           # Automated unit + offscreen Qt tests for Phase 2
 │   ├── test_phase3_protocols_and_inspection.py # Automated tests for Phase 3 decoding & UI
 │   ├── test_phase4_analytics.py         # Automated tests for Phase 4 analytics engine & UI charts
-│   └── test_phase5_connections.py       # Automated tests for Phase 5 endpoints, flows & filtering UI
+│   ├── test_phase5_connections.py       # Automated tests for Phase 5 endpoints, flows & filtering UI
+│   └── test_phase6_filters.py           # Automated tests for Phase 6 filter engine, search & Packet Explorer UI
 ├── captures/                            # Created at runtime for PCAP/PCAPNG captures
 ├── reports/                             # Created at runtime for CSV/PDF exports
 ├── data/                                # Created at runtime for SQLite database (gitignored)
@@ -192,7 +198,7 @@ Network Traffic Analyzer and Protocol Detection System/
 | Packet Inspection | Phase 3 | Tested | `packet_parser.py` + `PacketExplorerView`: expandable layer tree, TLS/SSH notice, Hex & ASCII tabs |
 | Traffic Analytics | Phase 4 | Tested | `traffic_analyzer.py` (Pandas metrics) + `TrafficAnalyticsView`: real-data cards, doughnut, dual-axis time chart, top IP bars, TCP vs UDP, size histogram, top conversations, Light/Dark chart theming |
 | IP & Connection Analysis | Phase 5 | Tested | `ip_connection_analyzer.py` + `IpConnectionsView`: valid IPv4/IPv6 endpoints, source/destination port/byte counts, observed TCP/UDP flows, explicit Observed/Inferred state labels, endpoint/role/transport filtering |
-| Filtering & Search | Phase 6 | Pending | Documented filter expressions + non-destructive filtering |
+| Filtering & Search | Phase 6 | Tested | `packet_filter.py` + `FilteredPacketTableModel` + `PacketExplorerView` collapsible filter panel: exact IPv4/IPv6, decoded protocol, source/destination port, min/max size, metadata/ASCII search, documented expression subset with `! && || ()`, live match count, Syntax Help, no-match/error states, non-destructive source data |
 | PCAP Import/Export | Phase 7 | Pending | Save/open PCAP & PCAPNG reusing shared parser |
 | Reports & CSV/PDF Export | Phase 8 | Pending | CSV packet/stats export + ReportLab PDF summaries |
 | Built-in User Manual | Phase 9 | Pending | 22-topic student-friendly manual + final UI polish |
@@ -224,7 +230,7 @@ Stores user-configurable application settings as JSON-encoded values keyed by se
 - **Phase 3: Packet Parsing and Protocol Detection** *(Completed Locally)* — Reusable `protocol_detector.py` and `packet_parser.py`, Verified vs. Inferred vs. Unknown vs. Not Decoded classification, `PacketExplorerView` (layer tree + Hex/ASCII), and `ProtocolAnalysisView`.
 - **Phase 4: Traffic Analytics and Statistics** *(Completed & pushed, `78449d8`)* — Pandas-computed `analyze_traffic()` metrics (packets, bytes, min/avg/max size, PPS, throughput, protocol distribution, top source/destination IPs, top endpoints, top conversations, TCP vs. UDP split, fixed packet-size histogram, epoch-aligned time buckets, incoming/outgoing split) and `TrafficAnalyticsView` with PyQtGraph charts (protocol doughnut, dual-axis traffic over time, source/destination bars, TCP vs. UDP, size histogram) plus top conversations table and genuine empty states.
 - **Phase 5: IP and Connection Analysis** *(Completed Locally)* — `analyze_ip_connections()` + `IpConnectionsView`: valid IPv4/IPv6 endpoint lists, ranked frequently communicating endpoints, source/destination ports and packet/byte counts, bidirectional observed TCP flows and UDP datagram exchanges, observed first/last timestamps and spans, explicit `Observed:`/`Inferred:` TCP state labels from captured flags only (never OS state), endpoint IP/role/transport filtering, empty/no-match states, and throttled live refresh.
-- **Phase 6: Packet Filtering and Search** — Non-destructive filter engine (IP, protocol, port, size, search, combined expressions, clear error reporting on unsupported syntax).
+- **Phase 6: Packet Filtering and Search** *(Completed Locally, no Git operations performed)* — Added `engine/packet_filter.py` (immutable `FilterCriteria`, validated/compiled `PacketFilter`, `build_packet_filter()`, `filter_packets()`, port/size helpers, documented expression help), `ui/packets/filtered_packet_table_model.py` (read-only filtered source-row snapshot), and Packet Explorer filter/search panel (exact IPv4/IPv6, decoded protocol, source/destination port, min/max size, metadata/ASCII payload search, expression subset with `!`, `&&`, `||`, parentheses, live match count, Syntax Help, no-match/error banners, collapsible panel, Clear Filters) without mutating retained packets. Added `tests/test_phase6_filters.py`; full suite 147 passed.
 - **Phase 7: PCAP and Offline Analysis** — Save live captures to PCAP/PCAPNG, open existing PCAP/PCAPNG through shared parser/analytics pipeline, large-file safeguards.
 - **Phase 8: Reports and Export** — CSV packet & statistics exports, structured analysis summary, PDF report generation with charts.
 - **Phase 9: User Manual and Final UI Improvements** — 22-topic built-in manual matching actual features, UI/UX audit, tooltips, empty states, theme polish.
@@ -242,6 +248,7 @@ Stores user-configurable application settings as JSON-encoded values keyed by se
 | 2026-12-18 | Prep | Working-Tree Refactor | Committed pending changes (`1854bdd`): moved TLS SNI extraction from `packet_parser.py` into `protocol_detector.py` as public `extract_tls_sni()`; added reusable `extract_http_host()` helper (reserved for later host/endpoint analysis). | `pytest -v`: 19 passed. |
 | 2026-12-18 | Phase 4 | Traffic Analytics & Statistics | Added `engine/traffic_analyzer.py` (Pandas real-data metrics: totals, min/avg/max sizes, duration, PPS, throughput, protocol distribution, top source/destination IPs, top endpoints, top conversations, TCP/UDP/Other split, 7-bucket size histogram, epoch-aligned time buckets, incoming/outgoing/local/unknown direction split, genuine empty report). Added `ui/analytics/traffic_analytics_view.py` (8 metric cards, custom `QPainter` protocol doughnut, PyQtGraph dual-axis traffic-over-time line chart, top source/destination horizontal bar charts, TCP vs. UDP vertical bars, size histogram, top conversations table, explicit empty state, Light/Dark chart theming, throttled live auto-refresh). Wired into `app/main_window.py` (navigation, live stats updates, Idle flush, theme propagation), `app/navigation.py`, version `0.4.0-phase4`, dashboard copy, and new `tests/test_phase4_analytics.py`. Updated `README.md` and `PROJECT_DOCUMENTATION.md`. | `pytest -v`: 28 passed in 8.19s (0 warnings). Live `Wi-Fi` capture smoke: 7 real packets, 634 B, 4.40 pkt/s, TCP/UDP `86% / 14%`, HTTPS/TLS/TCP/UDP doughnut slices, 3 conversation rows rendered; `LIVE ANALYTICS OK`. |
 | 2026-12-18 | Phase 5 | IP & Connection Analysis | Added `engine/ip_connection_analyzer.py` (`EndpointStat`, `ObservedFlow`, `IpConnectionReport`, `analyze_ip_connections()`; valid IPv4/IPv6 endpoints, source/destination port & byte counts, ranked frequent endpoints, canonical bidirectional TCP flow + UDP datagram grouping, directional packet/byte totals, first/last timestamps, observed spans, TCP flags observed, explicit `Observed:`/`Inferred:` state labels, genuine empty report). Added `ui/connections/ip_connections_view.py` (6 metric cards, endpoint/role/transport filters, ranked endpoints table, observed flows table, double-click endpoint filtering, empty/no-match states, throttled refresh). Wired into `app/main_window.py`, `app/navigation.py`, version `0.5.0-phase5`, dashboard copy; added `tests/test_phase5_connections.py`. Updated `README.md` and `PROJECT_DOCUMENTATION.md`. | `pytest -v`: 37 passed in 11.83s (0 warnings). Live `Wi-Fi` smoke: 14 real packets (1,800 B), 7 endpoints, 5 observed flows (4 TCP / 1 UDP), UI tables 7/5; `LIVE CONNECTIONS OK`. 10k synthetic packets analyzed in 0.137 s. |
+| 2026-12-18 | Phase 6 | Packet Filtering & Search | Added `engine/packet_filter.py` (`PacketFilterError`/`FilterSyntaxError`/`FilterValueError`, immutable `FilterCriteria`, compiled `PacketFilter`, `build_packet_filter()`, `filter_packets()`, `parse_optional_port()`, `parse_optional_packet_size()`, `FILTER_SYNTAX_HELP`; exact IPv4/IPv6 validation, decoded-protocol matching never using inferred hints, port/size validation, metadata + Latin-1 ASCII payload search, tokenizer/AST supporting protocol shorthands/fields with `!`, `&&`, `||`, parentheses and clear unsupported-syntax errors). Added `ui/packets/filtered_packet_table_model.py` (read-only filtered snapshot mapping visible rows to source rows). Extended `ui/packets/packet_explorer_view.py` (collapsible filter/search panel, structured controls + expression, live retained/matched count, no-match and error banners, Syntax Help dialog, source model/filtered snapshot switching, live insert/remove/reset updates, selection/inspector mapping, Clear Filters). Updated `app/__init__.py` version `0.6.0-phase6`, `app/navigation.py` Packet Explorer subtitle/description, dashboard copy, `tests/test_phase6_filters.py`, `tests/test_phase5_connections.py` current-version assertion, `README.md`, and `PROJECT_DOCUMENTATION.md`. | `pytest -v`: **110 passed** in `tests/test_phase6_filters.py` (4.56s); full suite **147 passed** in 13.87s (0 warnings). Live `Wi-Fi` smoke on 119 real packets: expression matched 119/119, TCP + local-IP filter 5/119, local-IP search 12/119, no-match + invalid-IP error preserved prior results, Clear restored 119/119, retained packet tuple unchanged (`LIVE FILTER SMOKE OK`). Performance: 10,000 packets expression 0.112s / search+expression 0.063s; 50,000 packets 0.663s / 0.378s. **No Git operations were performed (per user instruction); changes remain in the working tree for the user to commit/push.** |
 
 ---
 
@@ -311,7 +318,7 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (37 total tests pass
 - `test_flow_state_variants_single_packet_span_and_missing_ports` — **PASSED** (SYN-only, FIN closing, RST reset, missing-flags fallback, zero span for single packet, missing destination port counted only at endpoint level)
 - `test_ipv6_endpoints_and_flows_use_bracketed_labels` — **PASSED** (IPv6 endpoints validated with version 6 and bracketed `[ipv6]:port` flow labels)
 - `test_real_scapy_extraction_pipeline_groups_dns_and_tcp_flows` — **PASSED** (real Scapy DNS query/reply + TCP handshake/data + ICMP extraction produces 3 endpoints, 2 flows, correct byte/time totals)
-- `test_phase5_navigation_and_version_metadata` — **PASSED** (IP & Connections implemented at Phase 5; version `0.5.0-phase5`)
+- `test_phase5_navigation_and_version_metadata` — **PASSED** (IP & Connections implemented at Phase 5; originally checked version `0.5.0-phase5`, updated in Phase 6 to assert current version `0.6.0-phase6`)
 - `test_ip_connections_view_empty_populated_and_filtering` — **PASSED** (zero state, hidden tables, populated metric cards/tables, source role, IP substring, TCP transport no-match state, destination role, Clear Filters, double-click endpoint filter, model clear returns to genuine empty state)
 - `test_main_window_wires_ip_connections_and_auto_refresh` — **PASSED** (navigation/header, shared model refresh, throttled live stats tick, Idle immediate flush with bidirectional UDP reply merging, theme toggle safety)
 
@@ -321,6 +328,33 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (37 total tests pass
 - Live IPv6 flows rendered with bracketed endpoints (e.g. `[2405:f600:14:f060:795a:3d2f:1af2:4aa4]:1213 -> [2600:1901:1:d18::]:443`); flows without a captured SYN were labelled `Observed: mid-stream packets (no SYN captured)`; UDP was labelled `Observed: UDP datagrams (connectionless)`; all live flows had `state_is_inferred = False` (no handshake observed in this sample).
 - `IpConnectionsView` cards showed `endpoints=7 flows=5 tcp=11 udp=2 unflowed=1 span=4.52 s` with matching tables (7 endpoint rows, 5 flow rows); `LIVE CONNECTIONS OK`.
 - Performance: 10,000 synthetic packets produced 228 endpoints / 3,200 flows in `0.137 s`, confirming responsive analysis for large retained captures.
+
+### Phase 6 Automated Tests (`tests/test_phase6_filters.py`)
+Command executed: `.\.venv\Scripts\python.exe -m pytest -v` with `QT_QPA_PLATFORM=offscreen` (Phase 6 file alone: **110 passed** in 4.56s; full suite: **147 passed** in 13.87s, 0 warnings):
+- `test_no_filter_is_inactive_and_preserves_original_packets` — **PASSED** (inactive blank criteria, order-preserving tuple result, source list unchanged)
+- `test_structured_ip_protocol_port_and_size_filters` — **PASSED** (exact IPv4/IPv6 source/destination, all supported protocol tokens, verified HTTPS/TLS excludes inferred port-443 hints, port and min/max size boundaries)
+- `test_structured_search_matches_metadata_and_ascii_payload` — **PASSED** (case-insensitive metadata, flags, direction, interface, inferred hint, detection reason, raw ASCII payload, and search combined with protocol/expression)
+- `test_documented_expression_shorthands_and_fields` (parametrized cases) — **PASSED** (every documented shorthand, field, operator, IPv4/IPv6 literal, and comparison direction; inferred hints not promoted to verified protocols)
+- `test_combined_expression_logic_and_precedence` — **PASSED** (`!` > `&&` > `||`, grouping, no-whitespace expressions, case-insensitive fields)
+- `test_expression_combines_with_structured_filters_using_and` — **PASSED** (expression AND structured controls; contradiction yields genuine no-match)
+- `test_unsupported_expression_syntax_gives_useful_errors` (parametrized cases) — **PASSED** (single `=`/`&`, malformed operators, unsupported fields/operators, CIDR/hostname values, bad port/size values, missing tokens/values, empty `()`, missing `)`, trailing tokens)
+- `test_expression_error_messages_list_supported_syntax` — **PASSED** (error messages include supported fields/protocol tokens)
+- `test_invalid_structured_criteria_raise_value_errors` (parametrized cases) — **PASSED** (source/destination IP, CIDR/hostname, protocol, port range, negative sizes, min > max)
+- `test_port_and_size_input_helpers_accept_blank_and_validate` — **PASSED**
+- `test_filtering_real_scapy_packets_uses_actual_decoded_protocols` — **PASSED** (DNS/UDP, HTTP/TCP, ICMP, ARP, and TCP/443 SYN through real Scapy extraction; port-443 SYN is not matched by `https`)
+- `test_filtered_packet_table_model_is_non_destructive` — **PASSED** (row/column mapping, delegated display data, source-row mapping, snapshot filtering with source unchanged)
+- `test_packet_explorer_filter_ui_apply_select_search_and_clear` — **PASSED** (combined controls, collapsible panel, filtered selection/inspection, hidden-row `select_row` without changing filters, expression combination, search, Clear Filters restoring source model and original tuple)
+- `test_packet_explorer_no_match_invalid_input_and_recovery` — **PASSED** (no-match state distinct from empty capture; invalid expression/port/range keeps previous results/table intact; Clear clears error and controls)
+- `test_packet_explorer_live_updates_and_empty_capture_states` — **PASSED** (genuine empty state with active filter, incremental insert matching, non-matching insert count update, source reset -> filtered empty, Clear status)
+- `test_packet_explorer_syntax_help_is_documented_and_not_claimed_wireshark_compatible` — **PASSED** (Syntax Help dialog returns `FILTER_SYNTAX_HELP` and states it is not full/Wireshark-compatible syntax)
+- `test_main_window_exposes_phase6_filters_in_packet_explorer` — **PASSED** (version `0.6.0-phase6`, exactly 10 sidebar items, Packet Explorer wiring, live shared model, active filter matching newly appended packet, Clear restores source model)
+
+### Phase 6 Live Capture & Layout Verification (Real Windows 11 `Wi-Fi` Adapter)
+- Enumerated 12 NPF interfaces; selected `Wi-Fi` (`192.168.0.113` + IPv6). Captured **119 real packets** during a 7 s smoke test (with real HTTP/HTTPS requests triggered in a worker thread).
+- `PacketExplorerView` initially showed `Showing 119 of 119 retained packets.` Applying expression `tcp || udp || icmp || icmpv6 || arp || ipv4 || ipv6` matched 119/119 (all captured records decode within those layers/protocols).
+- Structured `TCP` + source IP `192.168.0.113` matched `5 of 119`; search for `192.168.0.113` matched `12 of 119`; no-match expression `frame.len > 1000000` showed `0 of 119` and the no-match banner; invalid `ip.addr == 999.1.1.1` showed `Filter not applied: Value for 'ip.addr' must be a valid IPv4 or IPv6 address...` while preserving the previous valid state; Clear Filters restored `119 of 119` and the original retained tuple compared equal (`LIVE FILTER SMOKE OK`).
+- Performance (synthetic `PacketRecord`s): 10,000 packets — expression with boolean logic/ports/size matched 5,910 in `0.112 s`; search+expression matched 1,667 in `0.063 s`. 50,000 packets — expression matched 29,550 in `0.663 s`; search+expression matched 8,334 in `0.378 s`.
+- Offscreen layout check at `1260x780`: packet table 150 px, protocol tree 156 px with filter panel expanded (206 px); collapsing via `Hide Filters` restores that space while filters remain active. At minimum `980x640`, expanded filter panel leaves only ~70 px table height, so the collapsible toggle is important for small windows; this trade-off is documented rather than hiding controls.
 
 ---
 
@@ -335,6 +369,8 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (37 total tests pass
 7. **PyQtGraph Transparent Background vs. Dark Theme (Phase 4):** Leaving `PlotWidget` background transparent made plot viewports render on a light backing with muted axis labels hard to read and initially hid categorical Y-axis label widths. Fixed by explicitly setting `plot.setBackground(palette.surface_bg)` plus axis pen/text pens in `TrafficAnalyticsView._apply_plot_theme()`, and re-styling on every theme toggle.
 8. **PySide6 6.11 `setTextAlignment(int)` Deprecation (Phase 4):** Passing `int(...)` to `QTableWidgetItem.setTextAlignment()` raised 112 deprecation warnings during analytics UI tests; fixed by passing the `Qt.AlignmentFlag` combination directly, restoring a zero-warning test run.
 9. **Phase 5 Verification Note:** No new runtime errors or Qt/Scapy deprecation warnings appeared in Phase 5 (full suite: 37 passed, 0 warnings; live `Wi-Fi` analysis and 10k-packet benchmark clean). Port tuples in endpoint/flow statistics are stored sorted numerically, while flow orientation (`a_to_b_*`/`b_to_a_*`) follows the first observed packet so directional totals never get attributed to the wrong side.
+10. **Phase 6 Verification & Search Nuance:** No new runtime errors or Qt/Scapy deprecation warnings appeared in Phase 6 (new file: 110 passed; full suite: 147 passed in 13.87s, 0 warnings; live `Wi-Fi` filter smoke and 50k-packet benchmark clean). Search is a literal case-insensitive substring over packet metadata fields and the Latin-1/ASCII view of raw bytes; it does not parse DNS wire-format labels into dot-joined hostnames (a decoded DNS query contains `\x07example\x03com`, so `example` matches but `example.com` does not unless those literal bytes/characters appear). No fake decoded hostnames were added. The filter card is 206 px tall when expanded, so at the minimum window height the packet table becomes cramped (~70 px); the **Hide Filters / Show Filters** toggle preserves active filters while reclaiming vertical space. At normal `1260x780` the table is 150 px tall with the panel expanded.
+11. **Phase 6 Git Operations Intentionally Omitted:** Per the user's explicit instruction on 2026-12-18 ("from now do not do anything with git"), no Git commands or repository operations were run during Phase 6 (no status/diff/add/commit/push, no checks of Phase 5 push state). Phase 6 changes were left entirely in the working tree for the user to review and manage in their own Git client.
 
 ---
 
@@ -355,15 +391,22 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (37 total tests pass
 13. **Honest Observed vs. Inferred Connection State (Phase 5):** The application never queries operating-system socket tables. Flows are grouped bidirectionally by canonical `(transport, sorted(endpoint_ip, endpoint_port) pair)`; display orientation follows the first observed packet (Endpoint A = first observed sender, Endpoint B = first observed receiver) and does not claim client/server roles. TCP `state_label` is prefixed `Inferred:` only when derived from captured flags (RST → reset observed, FIN → closing observed, SYN + SYN/ACK → handshake observed) with `state_is_inferred=True`; otherwise it is prefixed `Observed:` (e.g., SYN only, SYN/ACK without SYN, mid-stream packets, flags not captured) with `state_is_inferred=False`. UDP is always labelled `Observed: UDP datagrams (connectionless)`. Observed spans are `last_seen - first_seen` from observed packet timestamps only (`0.0` for a single packet) and are explicitly not OS connection durations.
 14. **Phase 5 Endpoint Filtering & Table Rendering:** The filter text is a case-insensitive substring match on valid endpoint IPs. The endpoint role filters the endpoint table (`source` = endpoints with `packets_sent > 0`, `destination` = endpoints with `packets_received > 0`) and, when an IP query is entered, selects which flow endpoint side matches (`A` = first observed sender, `B` = first observed receiver; `any` matches either). Transport filter (`All`/`TCP`/`UDP`) applies only to observed flows. `Clear Filters` resets all three controls, and double-clicking an endpoint row fills the IP filter with that endpoint. The engine always returns the full report; the UI renders at most the first 500 ranked rows per table and reports matched/total counts and truncation honestly. Empty and filtered-no-match states use explicit labels; tables hide and filter controls disable with zero retained packets.
 15. **Phase 5 Live Refresh & Label Surface:** `IpConnectionsView.refresh_analysis()` recomputes from `PacketTableModel.all_packets()` on view creation, navigation, manual Refresh Analysis, and capture Idle transitions; `refresh_if_changed()` skips unchanged packet counts and throttles live updates to at most once per second. TCP flags observed are preserved in canonical order (`SYN, ACK, PSH, FIN, RST, URG, ECE, CWR`), IPv6 endpoint labels are bracketed (`[addr]:port`), and timestamps are shown as local `YYYY-MM-DD HH:MM:SS.mmm` values. No charts are used in this view, so theme switching preserves tables automatically via QSS.
+16. **Phase 6 Non-Destructive Filter Engine & Documented Syntax:** `engine/packet_filter.py` defines immutable `FilterCriteria`, `PacketFilter`, `build_packet_filter()`, `filter_packets()`, `parse_optional_port()`, `parse_optional_packet_size()`, and `FILTER_SYNTAX_HELP`. Structured fields are validated in the engine (exact IPv4/IPv6 via `ipaddress`, ports `0–65535`, packet sizes `>= 0`, `min_size <= max_size`, normalized protocol tokens); errors use `FilterValueError`/`FilterSyntaxError`, both subclasses of `PacketFilterError(ValueError)`. All structured controls combine with AND, and an expression is ANDed with them. **Supported expression subset (documented, not Wireshark-compatible):**
+    - Protocol shorthands: `tcp`, `udp`, `dns`, `http`, `https` (aliases `tls`, `https/tls`), `ssh`, `ftp`, `dhcp`, `ntp`, `icmp`, `icmpv6`, `arp`, `ipv4`, `ipv6`, `ethernet`, `unknown`, `not_decoded`.
+    - Fields/operators: `ip.src`, `ip.dst`, `ip.addr` (`==`, `!=`; `ip.addr == X` matches source OR destination; `ip.addr != X` means neither equals X); `proto`/`protocol` (`==`, `!=`); `tcp.port`, `udp.port`, `tcp.srcport`, `tcp.dstport`, `udp.srcport`, `udp.dstport` (`==`, `!=`; transport-qualified fields only match packets of that decoded transport, so e.g. `udp.port != 53` is false for a TCP/ICMP packet); `frame.len` (`==`, `!=`, `<`, `<=`, `>`, `>=`).
+    - Boolean logic: `!` (NOT) > `&&` (AND) > `||` (OR), left-to-right within each level, optional whitespace, case-insensitive fields/tokens, parentheses for grouping.
+    - No quoted strings, CIDR ranges, hostnames, DNS lookups, or unlisted Wireshark syntax. Protocol matching uses decoded `protocol` + `protocol_stack` only (`tcp`/`udp` include decoded transport membership, e.g. `tcp` matches decoded HTTP/HTTPS over TCP), and never promotes port-based `inferred_protocol` hints to verified protocols. Filtering returns a new tuple of the original `PacketRecord` objects in original order and never mutates the input list/source model.
+17. **Phase 6 Search Semantics:** Structured search text is a literal case-insensitive substring match over packet metadata (index, timestamp/time string, source/destination IP and endpoints, ports, protocol, inferred hint, protocol stack, confidence, TCP flags, direction, interface, length, detection reason, link layer, encrypted/truncated markers) plus the Latin-1-decoded raw bytes so printable ASCII payloads (HTTP requests, banners, wire text) can match. It does not fabricate or decode DNS wire labels into dotted hostnames: a wire-format DNS query containing `\x07example\x03com` matches `example` and `com` substrings but not `example.com` unless those literal characters exist in captured bytes.
+18. **Phase 6 Filtered Snapshot UI & Live Updates:** `ui/packets/filtered_packet_table_model.py` is a read-only `QAbstractTableModel` holding source-row indexes for matching packets and delegating `data()`/`headerData()` to the source `PacketTableModel`; source rows are never removed or edited. `PacketExplorerView` keeps the same three-pane inspector and swaps its `QTableView` model between source (no active filter) and filtered snapshot (active filter), reapplying column widths and reconnecting `selectionChanged`. Invalid Apply input shows an inline `Filter not applied: ...` banner and leaves the previous valid filter/results/model untouched; Clear Filters resets all controls/error and restores the source model; both clear the inspector to avoid stale details. Source live changes: `rowsInserted` tests only new rows incrementally; `rowsRemoved` and `modelReset` rebuild the snapshot. The status chip always reports retained vs. matched counts (`Showing X of Y retained packets.` / `(filters active)`); genuine empty capture shows the existing empty banner, while an active filter matching zero of a nonempty source shows a distinct no-match banner. The filter panel can be collapsed via `Hide Filters`/`Show Filters` without dropping active filters, and `Syntax Help` displays `FILTER_SYNTAX_HELP`. No new sidebar item was added (navigation remains exactly 10 sections); version is `0.6.0-phase6`.
 
 ---
 
 ## 13. Current Project State
 
-- **What works:** Everything from Phases 1–4 plus Phase 5 IP & Connection Analysis: `ip_connection_analyzer.py` computes valid IPv4/IPv6 endpoint lists (source/destination rankings), observed source/destination ports, per-endpoint sent/received packet/byte counts and first/last seen timestamps, bidirectional observed TCP flows and UDP datagram exchanges with directional packet/byte totals, observed TCP flags, and explicit `Observed:`/`Inferred:` state labels derived only from captured packets/flags. `IpConnectionsView` renders 6 real-data metric cards (Unique Endpoints, Observed Flows, TCP Packets, UDP Packets, Not in Tracked Flows, Observed Packet Span), endpoint IP / role / transport filters with Clear Filters and double-click endpoint filtering, ranked endpoints and observed-flows tables, genuine empty/no-match states, and throttled live refresh. 37 automated tests pass with zero warnings; live Wi-Fi capture verified real IPv6 endpoint/flow rendering (`LIVE CONNECTIONS OK`); 10k synthetic packets analyzed in 0.137 s.
-- **What is incomplete:** Modules 6–7 (`Packet Filtering & Search`, `PCAP/Offline Analysis`), `Reports & Export`, built-in `User Manual`, final UI polish, comprehensive malformed/large-file testing, and PyInstaller `.exe` packaging (Phases 6–10).
-- **What is broken:** Nothing known in Phases 1–5 scope.
-- **Next step:** Phase 6 — Packet Filtering and Search: implement a non-destructive filter/search engine (source/destination IP, protocol, source/destination port, packet size, text search, combined supported expressions with clear validation errors) and its desktop UI wired to the shared retained packet model without mutating captured packets.
+- **What works:** Everything from Phases 1–5 plus Phase 6 Packet Filtering and Search: `engine/packet_filter.py` validates exact IPv4/IPv6, protocol, port, and min/max packet-size criteria plus expression strings compiled to an AST (`!`, `&&`, `||`, parentheses, documented fields/operators/shorthands) and metadata/ASCII payload substring search, raising useful `FilterValueError`/`FilterSyntaxError` messages for unsupported input. Filtering is non-destructive: `PacketFilter.apply()` returns a tuple of existing `PacketRecord`s in original order and never mutates retained data or inferred hints. `PacketExplorerView` (still within the fixed 10-item sidebar) integrates a collapsible filter/search panel, Apply/Clear/Syntax Help, live `Showing X of Y retained packets` count, genuine empty vs. no-match states, inline validation errors that preserve previous results, filtered snapshot table (`FilteredPacketTableModel`), incremental live updates, and selection/inspector mapping. Phase 5 IP & Connection Analysis, Phase 4 analytics, Phase 3 inspection, and Phase 2 live capture all remain working. Full suite: **147 passed in 13.87s, 0 warnings**; 110 tests in `tests/test_phase6_filters.py`; live `Wi-Fi` 119-packet filter smoke passed (`LIVE FILTER SMOKE OK`); 50k-packet expression benchmark 0.663s / search+expression 0.378s. Version: `0.6.0-phase6`.
+- **What is incomplete:** PCAP/PCAPNG save/open and offline analysis (Phase 7), CSV/PDF reports and exports (Phase 8), built-in user manual & final UI polish (Phase 9), and comprehensive large-file/malformed testing plus PyInstaller `.exe` packaging (Phase 10).
+- **What is broken:** Nothing known in Phases 1–6 scope. Known UX trade-off: at very small window heights the expanded filter panel leaves limited table space; use the Hide/Show Filters toggle.
+- **Next step:** Await user confirmation to begin Phase 7 — PCAP and Offline Analysis (save live captures to PCAP/PCAPNG, open existing PCAP/PCAPNG through the shared parser/analytics pipeline, large-file safeguards). Do not start Phase 7 automatically. Also, per the user's instruction, no Git operations were performed in Phase 6; version control remains entirely for the user.
 
 ---
 
@@ -385,20 +428,16 @@ Command executed: `.\.venv\Scripts\python.exe -m pytest -v` (37 total tests pass
 ## 16. GitHub Progress
 
 - **Repository Status:** Local Git repository on branch `main` with remote `origin` configured to `https://github.com/Ramikausar/Network-Traffic-Analyzer-and-Protocol-Detection-System.git`.
-- **Push Verification (2026-12-18):** `git ls-remote origin refs/heads/main` returned `78449d8cec1bc5c4782a15831681cbd481f413db`, matching local `HEAD` (`78449d8`), confirming both the prep refactor (`1854bdd`) and Phase 4 (`78449d8`) are pushed to GitHub on `origin/main`. Earlier documentation stating those commits were pending push was outdated.
+- **Push Verification (2026-12-18, before the no-Git instruction):** `git ls-remote origin refs/heads/main` returned `78449d8cec1bc5c4782a15831681cbd481f413db`, matching local `HEAD` (`78449d8`), confirming both the prep refactor (`1854bdd`) and Phase 4 (`78449d8`) are pushed to GitHub on `origin/main`. Earlier documentation stating those commits were pending push was outdated.
+- **Phase 6 No-Git Notice (2026-12-18):** Per the user's explicit instruction ("from now do not do anything with git"), **no Git commands or repository operations were run during Phase 6** — no status/diff/add/commit/push and no rechecking of Phase 5 push state. All Phase 6 work remains in the working tree for the user to review and manage; Git milestones below reflect only the last known/historical state before that instruction.
 - **Milestone Status:**
   - **Phase 1 (Project Foundation and Desktop UI):** **Completed & pushed** (`ff69e7e`).
   - **Phase 2 (Network Interface Detection and Live Capture):** **Completed & pushed** (`8acffb4`).
   - **Phase 3 (Packet Parsing and Protocol Detection):** **Completed & pushed** (`e5c3210`).
   - **Prep Refactor (TLS SNI move + HTTP Host helper):** **Completed & pushed** (`1854bdd`, included in verified `origin/main` at `78449d8`).
   - **Phase 4 (Traffic Analytics and Statistics):** **Completed & pushed** (`78449d8`, verified on `origin/main` via `git ls-remote` on 2026-12-18).
-  - **Phase 5 (IP and Connection Analysis):** **Completed locally** (pending push confirmation after local commit).
-- **Recommended Phase 5 Commit Message:** `Complete Phase 5: IP/connection analysis engine, observed TCP/UDP flows, and IP & Connections UI`
-- **Git Commands for User:**
-```powershell
-git status
-git add .
-git commit -m "Complete Phase 5: IP/connection analysis engine, observed TCP/UDP flows, and IP & Connections UI"
-git push origin main
-```
-- **Confirmation Policy:** Do not mark Phase 5 as pushed to GitHub until the user confirms the push or it is verified via Git output.
+  - **Phase 5 (IP and Connection Analysis):** **Completed locally** (last known local commit `7e33df7`; push not rechecked after the no-Git instruction).
+  - **Phase 6 (Packet Filtering and Search):** **Completed locally in working tree** — implemented, tested (147 passed), live-smoke-checked, and documented; not committed/pushed by the assistant. No Git actions were taken per user instruction; user manages version control.
+- **Historical Phase 5 Commit Message:** `Complete Phase 5: IP/connection analysis engine, observed TCP/UDP flows, and IP & Connections UI` (already used for the last known local Phase 5 commit `7e33df7`; not run during Phase 6).
+- **Phase 6 Version Control:** Intentionally left to the user. Review the working-tree changes and commit/push using your own Git client or IDE if desired; no Git command was executed or verified by the assistant.
+- **Confirmation Policy:** Do not mark Phase 6 (or an unverified Phase 5 push) as pushed to GitHub until the user confirms or Git output is explicitly provided. No GitHub push was attempted or claimed for Phase 6.

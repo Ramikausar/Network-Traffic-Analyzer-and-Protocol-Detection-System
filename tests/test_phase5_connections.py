@@ -516,7 +516,7 @@ def test_phase5_navigation_and_version_metadata() -> None:
     assert item.implemented is True
     assert item.phase == 5
     assert item.title == "IP & Connections"
-    assert __version__ == "0.5.0-phase5"
+    assert __version__ == "0.6.0-phase6"
 
 
 def test_ip_connections_view_empty_populated_and_filtering(qapp: QApplication) -> None:

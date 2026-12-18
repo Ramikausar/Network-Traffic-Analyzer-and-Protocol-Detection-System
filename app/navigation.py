@@ -37,10 +37,10 @@ NAV_ITEMS: tuple[NavItem, ...] = (
     NavItem(
         key="packet_explorer",
         title="Packet Explorer",
-        subtitle="Inspect packet headers, payloads, hex, and ASCII views",
+        subtitle="Inspect packet headers, payloads, hex/ASCII, and filter/search retained packets",
         phase=3,
         implemented=True,
-        planned_summary="Expandable protocol layer tree, Ethernet/IP/TCP/UDP/DNS fields, and hex/ASCII inspector.",
+        planned_summary="Expandable protocol layer tree, Ethernet/IP/TCP/UDP/DNS fields, hex/ASCII inspector, and non-destructive packet filtering/search (Phase 6).",
     ),
     NavItem(
         key="protocol_analysis",
