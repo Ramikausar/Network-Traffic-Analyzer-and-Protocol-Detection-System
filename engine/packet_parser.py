@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from engine.packet_record import PacketRecord, format_tcp_flags
-from engine.protocol_detector import ProtocolDetectionResult, detect_protocol, is_valid_tls_record
+from engine.protocol_detector import ProtocolDetectionResult, detect_protocol, extract_tls_sni, is_valid_tls_record
 
 logger = logging.getLogger(__name__)
 
@@ -126,44 +126,6 @@ def format_ascii_only(data: bytes, chars_per_line: int = 64) -> str:
     return "\n".join(printable[i : i + chars_per_line] for i in range(0, len(printable), chars_per_line))
 
 
-def _extract_tls_sni(payload: bytes) -> str | None:
-    """Safely extract unencrypted Server Name Indication (SNI) from a TLS ClientHello if present."""
-    try:
-        # TLS Record (5 bytes) + Handshake header (4 bytes) + ClientVersion (2) + Random (32)
-        if len(payload) < 44 or payload[0] != 22 or payload[5] != 1:
-            return None
-        pos = 43
-        session_id_len = payload[pos]
-        pos += 1 + session_id_len
-        if pos + 2 > len(payload):
-            return None
-        cipher_len = int.from_bytes(payload[pos : pos + 2], "big")
-        pos += 2 + cipher_len
-        if pos + 1 > len(payload):
-            return None
-        comp_len = payload[pos]
-        pos += 1 + comp_len
-        if pos + 2 > len(payload):
-            return None
-        ext_total = int.from_bytes(payload[pos : pos + 2], "big")
-        pos += 2
-        ext_end = min(len(payload), pos + ext_total)
-        while pos + 4 <= ext_end:
-            ext_type = int.from_bytes(payload[pos : pos + 2], "big")
-            ext_len = int.from_bytes(payload[pos + 2 : pos + 4], "big")
-            pos += 4
-            if ext_type == 0 and pos + ext_len <= ext_end and ext_len >= 5:
-                # Server Name List
-                name_type = payload[pos + 2]
-                name_len = int.from_bytes(payload[pos + 3 : pos + 5], "big")
-                if name_type == 0 and pos + 5 + name_len <= ext_end:
-                    return payload[pos + 5 : pos + 5 + name_len].decode("ascii", errors="replace")
-            pos += ext_len
-    except Exception:
-        return None
-    return None
-
-
 def _decode_dns_layer(dns: Any) -> ProtocolLayerInfo:
     tx_id = getattr(dns, "id", 0)
     qr = "Response" if getattr(dns, "qr", 0) else "Query"
@@ -228,7 +190,7 @@ def _decode_app_layer_from_payload(
                 hs_name = _TLS_HANDSHAKE_TYPES.get(payload[5], f"Type {payload[5]}")
                 fields.append(("Handshake Message", hs_name))
                 if payload[5] == 1:
-                    sni = _extract_tls_sni(payload)
+                    sni = extract_tls_sni(payload)
                     if sni:
                         fields.append(("Server Name (SNI)", sni))
             fields.append(

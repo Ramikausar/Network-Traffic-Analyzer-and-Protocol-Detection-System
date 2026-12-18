@@ -141,6 +141,62 @@ def is_valid_tls_record(payload: bytes) -> tuple[bool, str]:
     return True, _TLS_CONTENT_TYPES[content_type]
 
 
+def extract_tls_sni(payload: bytes) -> str | None:
+    """Safely extract unencrypted Server Name Indication (SNI) from a TLS ClientHello if present."""
+    try:
+        # TLS Record (5 bytes) + Handshake header (4 bytes) + ClientVersion (2) + Random (32)
+        if len(payload) < 44 or payload[0] != 22 or payload[5] != 1:
+            return None
+        pos = 43
+        session_id_len = payload[pos]
+        pos += 1 + session_id_len
+        if pos + 2 > len(payload):
+            return None
+        cipher_len = int.from_bytes(payload[pos : pos + 2], "big")
+        pos += 2 + cipher_len
+        if pos + 1 > len(payload):
+            return None
+        comp_len = payload[pos]
+        pos += 1 + comp_len
+        if pos + 2 > len(payload):
+            return None
+        ext_total = int.from_bytes(payload[pos : pos + 2], "big")
+        pos += 2
+        ext_end = min(len(payload), pos + ext_total)
+        while pos + 4 <= ext_end:
+            ext_type = int.from_bytes(payload[pos : pos + 2], "big")
+            ext_len = int.from_bytes(payload[pos + 2 : pos + 4], "big")
+            pos += 4
+            if ext_type == 0 and pos + ext_len <= ext_end and ext_len >= 5:
+                name_type = payload[pos + 2]
+                name_len = int.from_bytes(payload[pos + 3 : pos + 5], "big")
+                if name_type == 0 and pos + 5 + name_len <= ext_end:
+                    return payload[pos + 5 : pos + 5 + name_len].decode("ascii", errors="replace").strip().lower()
+            pos += ext_len
+    except Exception:
+        return None
+    return None
+
+
+def extract_http_host(payload: bytes) -> str | None:
+    """Extract the HTTP Host header from a plaintext HTTP request if present."""
+    try:
+        head_bytes = payload.split(b"\r\n\r\n", 1)[0][:2048]
+        text = head_bytes.decode("latin-1", errors="replace")
+        for line in text.splitlines()[1:25]:
+            if line.lower().startswith("host:"):
+                host_val = line.split(":", 1)[1].strip()
+                # Strip optional :port suffix (handling IPv6 bracketed hosts safely)
+                if host_val.startswith("[") and "]" in host_val:
+                    return host_val[1 : host_val.index("]")].lower()
+                if ":" in host_val:
+                    return host_val.split(":", 1)[0].strip().lower()
+                return host_val.lower()
+    except Exception:
+        return None
+    return None
+
+
 def _detect_tcp_app_payload(payload: bytes) -> tuple[str | None, bool, str]:
     """Inspect actual TCP payload bytes for verifiable application protocols."""
     if not payload:
