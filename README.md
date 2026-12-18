@@ -2,9 +2,9 @@
 
 A lightweight, Wireshark-style Windows desktop application built with **Python**, **PySide6**, **Scapy**, **Npcap**, **SQLite**, **Pandas**, and **PyQtGraph** for capturing real network traffic, decoding protocols, analyzing traffic statistics, inspecting endpoints, and inspecting offline PCAP/PCAPNG files.
 
-> **Current Stage:** Phase 4 — Traffic Analytics and Statistics (Completed locally; Phases 5–10 upcoming)
+> **Current Stage:** Phase 5 — IP and Connection Analysis (Completed locally; Phases 6–10 upcoming)
 
-## Current Capabilities (Phases 1–4)
+## Current Capabilities (Phases 1–5)
 
 - Modular layered project architecture (`app/`, `ui/`, `engine/`, `database/`, `tests/`).
 - PySide6 desktop shell with sidebar navigation across all 10 planned modules and Light/Dark themes.
@@ -12,6 +12,7 @@ A lightweight, Wireshark-style Windows desktop application built with **Python**
 - **Protocol Detection (`engine/protocol_detector.py`, `ui/protocols/protocol_analysis_view.py`):** Identifies Ethernet, IPv4, IPv6, ARP, ICMP, ICMPv6, TCP, UDP, DNS, DHCP, HTTP, HTTPS/TLS, SSH, FTP, and NTP, explicitly distinguishing **Verified**, **Inferred** (port metadata only), **Unknown**, and **Not Decoded**.
 - **Packet Inspection (`engine/packet_parser.py`, `ui/packets/packet_explorer_view.py`):** Three-pane Wireshark-style Packet Explorer with expandable layer tree, header fields, TLS/SSH encryption notices, truncation detection, and Hex + ASCII / Hex / ASCII payload views.
 - **Traffic Analytics (`engine/traffic_analyzer.py`, `ui/analytics/traffic_analytics_view.py`):** Pandas-computed packet/byte totals, min/avg/max packet size, packets-per-second and throughput from observed timestamps, protocol distribution doughnut, dual-axis traffic-over-time line chart, top source/destination IP bar charts, TCP vs. UDP comparison, packet-size histogram, incoming/outgoing breakdown, and top source → destination conversations table. Charts are styled for both Light and Dark themes and show a genuine empty state when no packets exist.
+- **IP & Connection Analysis (`engine/ip_connection_analyzer.py`, `ui/connections/ip_connections_view.py`):** Real-data endpoint and flow analysis from retained packets: valid IPv4/IPv6 endpoints ranked by total packets, source/destination IP lists, packets/bytes sent and received, observed source/destination ports, transports, first/last observed timestamps, bidirectional observed TCP flows and UDP datagram exchanges, directional packet/byte totals, and observed TCP flag history. TCP state labels are explicitly **Observed** or **Inferred** from captured flags only (actual OS connection state is never queried), UDP is labelled connectionless, and single-packet flows report a 0.00 s observed span rather than a fabricated duration. Includes endpoint IP substring/role/transport filters, double-click endpoint filtering, genuine empty/no-match states, and throttled live refresh.
 - Live-synchronized Dashboard, rotating logging (`logs/network_traffic_analyzer.log`), and SQLite settings persistence (`data/analyzer.db`).
 
 ## Environment Requirements

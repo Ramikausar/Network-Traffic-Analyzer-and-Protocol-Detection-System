@@ -63,8 +63,8 @@ NAV_ITEMS: tuple[NavItem, ...] = (
         title="IP & Connections",
         subtitle="Analyze observed endpoints, ports, and TCP/UDP flows",
         phase=5,
-        implemented=False,
-        planned_summary="Observed endpoint pairs, port usage, byte counts, timestamps, and endpoint filtering.",
+        implemented=True,
+        planned_summary="Observed valid IP endpoints, source/destination port and byte counts, ranked frequent endpoints, observed TCP/UDP flows with explicit Observed/Inferred labels, and endpoint-based filtering.",
     ),
     NavItem(
         key="pcap_analysis",

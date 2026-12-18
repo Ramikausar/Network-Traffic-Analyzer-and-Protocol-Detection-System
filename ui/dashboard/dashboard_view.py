@@ -136,6 +136,7 @@ class DashboardView(QWidget):
             "No capture session or PCAP file is currently open.\n\n"
             "• Open Live Capture to select a network interface and inspect real-time traffic.\n"
             "• Open Traffic Analytics for protocol distribution, traffic over time, top IPs, and packet-size charts.\n"
+            "• Open IP & Connections for observed endpoints, ports, and TCP/UDP flows.\n"
             "• This application never generates simulated packets or placeholder statistics."
         )
         self._session_summary_label.setWordWrap(True)
@@ -245,5 +246,6 @@ class DashboardView(QWidget):
                 "No capture session or PCAP file is currently open.\n\n"
                 "• Open Live Capture to select a network interface and inspect real-time traffic.\n"
                 "• Open Traffic Analytics for protocol distribution, traffic over time, top IPs, and packet-size charts.\n"
+                "• Open IP & Connections for observed endpoints, ports, and TCP/UDP flows.\n"
                 "• This application never generates simulated packets or placeholder statistics."
             )

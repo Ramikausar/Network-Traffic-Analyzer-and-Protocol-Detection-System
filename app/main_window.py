@@ -28,6 +28,7 @@ from app.theme import apply_theme
 from ui.analytics.traffic_analytics_view import TrafficAnalyticsView
 from ui.capture.live_capture_view import LiveCaptureView
 from ui.common.module_placeholder import ModulePlaceholderView
+from ui.connections.ip_connections_view import IpConnectionsView
 from ui.dashboard.dashboard_view import DashboardView
 from ui.packets.packet_explorer_view import PacketExplorerView
 from ui.protocols.protocol_analysis_view import ProtocolAnalysisView
@@ -169,6 +170,7 @@ class MainWindow(QMainWindow):
         packet_explorer = PacketExplorerView(packet_model=live_capture.packet_model, parent=self)
         protocol_analysis = ProtocolAnalysisView(packet_model=live_capture.packet_model, parent=self)
         traffic_analytics = TrafficAnalyticsView(packet_model=live_capture.packet_model, parent=self)
+        ip_connections = IpConnectionsView(packet_model=live_capture.packet_model, parent=self)
         settings_view = SettingsView(settings_manager=self._settings_manager, parent=self)
 
         settings_view.theme_changed.connect(self._apply_current_theme)
@@ -186,6 +188,7 @@ class MainWindow(QMainWindow):
         self._packet_explorer_view = packet_explorer
         self._protocol_analysis_view = protocol_analysis
         self._traffic_analytics_view = traffic_analytics
+        self._ip_connections_view = ip_connections
         self._settings_view = settings_view
 
         # Initialize header & dashboard with the initially detected interface
@@ -205,6 +208,8 @@ class MainWindow(QMainWindow):
                 widget = protocol_analysis
             elif item.key == "traffic_analytics":
                 widget = traffic_analytics
+            elif item.key == "ip_connections":
+                widget = ip_connections
             elif item.key == "settings":
                 widget = settings_view
             else:
@@ -225,6 +230,8 @@ class MainWindow(QMainWindow):
             self._protocol_analysis_view.refresh_analysis()
         elif key == "traffic_analytics":
             self._traffic_analytics_view.refresh_analysis()
+        elif key == "ip_connections":
+            self._ip_connections_view.refresh_analysis()
         nav_item = self._find_nav_item(key)
         if nav_item is not None:
             self._header_section_label.setText(nav_item.title)
@@ -273,8 +280,11 @@ class MainWindow(QMainWindow):
         self._status_badge.setObjectName(badge_map.get(status_text, "StatusBadgeIdle"))
         self._status_badge.style().unpolish(self._status_badge)
         self._status_badge.style().polish(self._status_badge)
-        if status_text == "Idle" and self._stack.currentWidget() is self._traffic_analytics_view:
-            self._traffic_analytics_view.refresh_analysis()
+        if status_text == "Idle":
+            if self._stack.currentWidget() is self._traffic_analytics_view:
+                self._traffic_analytics_view.refresh_analysis()
+            elif self._stack.currentWidget() is self._ip_connections_view:
+                self._ip_connections_view.refresh_analysis()
 
     def _on_live_stats_updated(self, _stats: object) -> None:
         current = self._stack.currentWidget()
@@ -282,6 +292,8 @@ class MainWindow(QMainWindow):
             self._protocol_analysis_view.refresh_analysis()
         elif current is self._traffic_analytics_view:
             self._traffic_analytics_view.refresh_if_changed()
+        elif current is self._ip_connections_view:
+            self._ip_connections_view.refresh_if_changed()
 
     def _inspect_packet_row(self, row: int) -> None:
         self.navigate_to("packet_explorer")
